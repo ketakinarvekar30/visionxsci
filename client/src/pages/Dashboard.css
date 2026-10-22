@@ -413,25 +413,3 @@
   .dash .lab-actions button { padding: 14px; }
   .dash .lab-controls .play { width: 100%; }
 }
-/* ===== Full-screen lesson on phones: bottom sheet ===== */
-@media (max-width: 700px) {
-  .dash .lab-panel {
-    left: 10px !important;
-    right: 10px !important;
-    bottom: 10px !important;
-    width: auto !important;
-    max-width: none !important;
-    max-height: 40vh !important;
-    overflow-y: auto !important;
-    padding: 14px !important;
-    border-radius: 18px !important;
-  }
-  .dash .lab-panel h3 { font-size: 18px !important; line-height: 1.25; }
-  .dash .lab-panel p { font-size: 13px !important; }
-}
-@media (max-width: 700px) {
-  .dash .lab-panel {
-    z-index: 2147483000 !important;
-    background: #0b1424 !important;
-  }
-}
