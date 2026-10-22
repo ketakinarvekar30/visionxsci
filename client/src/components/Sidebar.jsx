@@ -2,6 +2,8 @@ import { useContext, useState, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { tracks, gradesByTrack, getTopicsByGrade, dsTopicIds, algoTopicIds } from '../data/topics';
+import { useSettings } from '../lib/settingsStore';
+import { Avatar } from './Avatar';
 
 const icons = {
   dash: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>,
@@ -28,6 +30,7 @@ const links = [
 
 function Sidebar({ open = false }) {
   const { user, logoutUser } = useContext(AuthContext);
+  const [cfg] = useSettings();
   const navigate = useNavigate();
   const location = useLocation();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -141,7 +144,7 @@ function Sidebar({ open = false }) {
       </div>
 
       <button className="me" onClick={() => setConfirmOpen(true)}>
-        <div className="av">{user?.name?.[0]?.toUpperCase() || 'S'}</div>
+          <Avatar name={cfg.avatar} color={cfg.avatarColor} size={42} letter={user?.name?.[0]?.toUpperCase() || 'S'} />
         <div>
           <b>{user?.name || 'Student'}</b>
           <span>Log out</span>

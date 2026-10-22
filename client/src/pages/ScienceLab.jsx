@@ -19,6 +19,7 @@ import ArraysScene from '../modules/dsa-lab/ArraysScene'
 import StackScene from '../modules/dsa-lab/StackScene'
 import { getTopic, dsTopicIds, algoTopicIds } from '../data/topics';
 import { saveLesson } from '../api/progressApi';
+import { useSettings } from '../lib/settingsStore';
 
 const canFullscreen = typeof document !== 'undefined' && !!document.documentElement.requestFullscreen;
 
@@ -66,6 +67,8 @@ function ScienceLab({ section }) {
   const [speaking, setSpeaking] = useState(false);
   const [lessonOn, setLessonOn] = useState(false);
   const [wordIdx, setWordIdx] = useState(-1);
+  const [cfg] = useSettings();
+  const canSpeak = supported && cfg.voiceOn;
   const [isFs, setIsFs] = useState(false);
   const [capOpen, setCapOpen] = useState(true);
   const [readyId, setReadyId] = useState('');
@@ -78,7 +81,7 @@ function ScienceLab({ section }) {
 
   // Reset to step 0 whenever the topic changes
   useEffect(() => {
-    const s = parseInt(searchParams.get('step'), 10);
+    const s = cfg.resume ? parseInt(searchParams.get('step'), 10) : NaN;
     setStepIndex(Number.isFinite(s) && s > 0 ? Math.min(s, Math.max(0, steps.length - 1)) : 0);
     setReadyId(topicId);
     setLessonOn(false);
@@ -121,7 +124,7 @@ function ScienceLab({ section }) {
   };
 
   const speakStep = (i, onDone) => {
-    if (!supported) return;
+    if (!canSpeak) return;
     clearTimers();
     window.speechSynthesis.cancel();
     token.current += 1;
@@ -142,11 +145,12 @@ function ScienceLab({ section }) {
     const u = new SpeechSynthesisUtterance(text);
     const voices = window.speechSynthesis.getVoices();
     u.voice =
+      (cfg.voiceName !== 'auto' && voices.find((v) => v.name === cfg.voiceName)) ||
       voices.find((v) => v.lang === 'en-IN') ||
       voices.find((v) => v.lang.startsWith('en') && v.localService) ||
       voices.find((v) => v.lang.startsWith('en')) ||
       null;
-    u.rate = 0.95;
+    u.rate = cfg.voiceSpeed / 100;
 
     u.onboundary = (e) => {
       if (token.current !== mine) return;
@@ -188,7 +192,7 @@ function ScienceLab({ section }) {
     setStepIndex(i);
     speakStep(i, () => {
       if (!lessonRef.current) return;
-      if (i < last) {
+      if (i < last && cfg.autoNext) {
         timers.current.next = setTimeout(() => {
           if (lessonRef.current) playStep(i + 1);
         }, 900);
@@ -338,7 +342,7 @@ function ScienceLab({ section }) {
             highlight={step.highlight}
             pointer={step.pointer}
             label={step.label}
-            rotate={!lessonOn}
+            rotate={cfg.autoRotate && !lessonOn}
           />
           {!isFs && <div className="lab-hint">Click and drag to rotate · Scroll to zoom</div>}
           {canFullscreen && (
@@ -364,7 +368,7 @@ function ScienceLab({ section }) {
           className="lab-panel"
           style={
             isFs
-            ? { position: 'absolute', right: narrow ? 10 : 16, left: narrow ? 10 : 'auto', bottom: narrow ? 10 : 16, width: narrow ? 'auto' : 'min(720px, calc(100% - 340px))', maxHeight: narrow ? '42vh' : '46vh', overflowY: 'auto', zIndex: 2147483000, padding: narrow ? 14 : 16, borderRadius: 18, background: narrow ? '#0c1626' : 'rgba(12,22,38,.9)', color: '#fff', backdropFilter: 'blur(6px)', boxShadow: '0 12px 30px rgba(0,0,0,.5)', display: capOpen ? 'block' : 'none' }
+              ? { position: 'absolute', right: narrow ? 10 : 16, left: narrow ? 10 : 'auto', bottom: narrow ? 10 : 16, width: narrow ? 'auto' : 'min(720px, calc(100% - 340px))', maxHeight: narrow ? '42vh' : '46vh', overflowY: 'auto', zIndex: 2147483000, padding: narrow ? 14 : 16, borderRadius: 18, background: narrow ? '#0c1626' : 'rgba(12,22,38,.9)', color: '#fff', backdropFilter: 'blur(6px)', boxShadow: '0 12px 30px rgba(0,0,0,.5)', display: capOpen ? 'block' : 'none' }
               : undefined
           }
         >
@@ -389,7 +393,7 @@ function ScienceLab({ section }) {
                 {words.map((w, i) => (
                   <span
                     key={i}
-                    className={speaking ? (i < wordIdx ? 'said' : i === wordIdx ? 'now' : 'next') : ''}
+                    className={speaking && cfg.highlight ? (i < wordIdx ? 'said' : i === wordIdx ? 'now' : 'next') : ''}
                   >
                     {w}{' '}
                   </span>
@@ -398,7 +402,7 @@ function ScienceLab({ section }) {
             </div>
           </div>
 
-          {supported ? (
+          {canSpeak ? (
             <div className="lab-controls">
               <button className={lessonOn ? 'play on' : 'play'} onClick={lessonOn ? stopAll : startLesson}>
                 {lessonOn ? '■ Stop lesson' : '▶ Start guided lesson'}
@@ -410,7 +414,7 @@ function ScienceLab({ section }) {
               )}
             </div>
           ) : (
-            <p style={{ marginTop: 14, fontSize: 13 }}>Audio isn't supported in this browser.</p>
+            <p style={{ marginTop: 14, fontSize: 13 }}>{supported ? 'Voice is turned off in Settings.' : "Audio isn't supported in this browser."}</p>
           )}
 
           <div className="lab-dots">

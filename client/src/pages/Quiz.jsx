@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { saveQuiz } from '../api/progressApi';
 import './Quiz.css';
+import { getSettings } from '../lib/settingsStore';
 
 const API_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/quiz`;
 const HISTORY_KEY = 'visionxsci_quiz_history';
@@ -194,7 +195,7 @@ const rankFor = (xp) => {
 const enterFs = () => {
   try {
     const el = document.documentElement;
-    if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      if (getSettings().quizFullscreen && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
   } catch { /* full screen is optional */ }
 };
 const leaveFs = () => {
@@ -210,12 +211,12 @@ function Quiz() {
   const [topicName, setTopicName] = useState('');
   const [topicColor, setTopicColor] = useState('#00c2a8');
   const [topicEmoji, setTopicEmoji] = useState('✨');
-  const [difficulty, setDifficulty] = useState('medium');
-  const [count, setCount] = useState(5);
+  const [difficulty, setDifficulty] = useState(getSettings().quizDifficulty.toLowerCase());
+  const [count, setCount] = useState(getSettings().quizCount);
   const [timerOn, setTimerOn] = useState(false);
   const [fsPref, setFsPref] = useState(true);
   const [isFs, setIsFs] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(!getSettings().quizSound);
   const [questions, setQuestions] = useState([]);
   const [idx, setIdx] = useState(0);
   const [picked, setPicked] = useState(null); // null = not answered, -1 = time up

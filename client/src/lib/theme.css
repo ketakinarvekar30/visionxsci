@@ -1,0 +1,29 @@
+/* Global effects of the Settings page. Switched by data- attributes that settingsStore.js puts on <html>. */
+
+/* Text size: scales lesson text, quiz and tutor screens */
+html[data-text="small"] .lab-panel,
+html[data-text="small"] .quiz,
+html[data-text="small"] .qz-arena { zoom: 0.9; }
+html[data-text="large"] .lab-panel,
+html[data-text="large"] .quiz,
+html[data-text="large"] .qz-arena { zoom: 1.12; }
+
+/* Reduce motion */
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before,
+html[data-motion="reduce"] *::after {
+  animation-duration: 0.001s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001s !important;
+  scroll-behavior: auto !important;
+}
+
+/* Dark mode: flip the whole page, then flip pictures and 3D scenes back so they look normal */
+html[data-theme="dark"] { filter: invert(0.92) hue-rotate(180deg); background: #fff; }
+html[data-theme="dark"] img,
+html[data-theme="dark"] video,
+html[data-theme="dark"] iframe,
+html[data-theme="dark"] .lab-canvas,
+html[data-theme="dark"] .qz-arena,
+html[data-theme="dark"] .st-avgrid button,
+html[data-theme="dark"] .st-profile > span:first-child { filter: invert(1) hue-rotate(180deg); }
