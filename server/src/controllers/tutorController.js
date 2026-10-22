@@ -14,17 +14,26 @@ Rules:
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const askGemini = async (message) => {
+const STYLE_NOTES = {
+  short: 'Answer style: very short. At most 3 simple sentences.',
+  simple: 'Answer style: simple and clear, a short paragraph with one easy example.',
+  detailed: 'Answer style: detailed. Explain step by step, give examples, and finish with a one-line summary.',
+};
+
+const askGemini = async (message, style, grade) => {
   const model = genAI.getGenerativeModel({ model: 'gemini-flash-lite-latest' });
+  const notes = [STYLE_NOTES[style], grade ? `The student is in ${grade}, so match that level.` : '']
+    .filter(Boolean)
+    .join(' ');
   const result = await model.generateContent([
     { text: SYSTEM_PROMPT },
+    ...(notes ? [{ text: notes }] : []),
     { text: `Student's question: ${message}` },
   ]);
   return result.response.text();
 };
-
 const askTutor = async (req, res) => {
-  const { message } = req.body;
+    const { message, style, grade } = req.body;
 
   if (!message || !message.trim()) {
     return res.status(400).json({ message: 'Please enter a question.' });
@@ -34,7 +43,7 @@ const askTutor = async (req, res) => {
   for (let i = 0; i < attempts; i++) {
     try {
       const [reply, video] = await Promise.all([
-        askGemini(message),
+        askGemini(message, style, grade),
         searchVideo(message),
       ]);
       return res.json({ reply, video });

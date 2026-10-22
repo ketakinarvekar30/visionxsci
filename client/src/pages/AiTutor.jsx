@@ -1,4 +1,7 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useContext } from 'react';
+import { AuthContext } from '../context/AuthContext';
+import { useSettings } from '../lib/settingsStore';
+import { Avatar } from '../components/Avatar';
 import { askTutor } from '../api/tutor';
 import ReactMarkdown from 'react-markdown';
 import './AiTutor.css';
@@ -10,6 +13,8 @@ const SUGGESTIONS = [
 ];
 
 function AiTutor() {
+  const [cfg] = useSettings();
+  const { user } = useContext(AuthContext);
   const [messages, setMessages] = useState([
     { from: 'ai', text: "Hi, I'm Sci! Ask me anything about science, or paste a line from your textbook and I'll explain it simply." },
   ]);
@@ -34,7 +39,7 @@ function AiTutor() {
     setInput('');
     setLoading(true);
     try {
-      const res = await askTutor(text);
+       const res = await askTutor(text, { style: cfg.tutorStyle, grade: cfg.grade });
       setMessages((m) => [...m, { from: 'ai', text: res.data.reply, video: res.data.video }]);
     } catch (err) {
       setMessages((m) => [...m, { from: 'ai', text: err.response?.data?.message || 'Something went wrong. Please try again.' }]);
@@ -81,12 +86,16 @@ function AiTutor() {
         <div className="tutor-chat-log">
           {messages.map((m, i) => (
             <div key={i} className={m.from === 'user' ? 'tutor-msg tutor-user' : 'tutor-msg tutor-ai'}>
-              <div className="tutor-av">{m.from === 'user' ? 'M' : 'S'}</div>
+                            {m.from === 'user' ? (
+                <Avatar name={cfg.avatar} color={cfg.avatarColor} size={34} letter={user?.name?.[0]?.toUpperCase() || 'M'} />
+              ) : (
+                <div className="tutor-av">S</div>
+              )}
               <div className="tutor-group">
                 <div className="tutor-bub">
                   {m.from === 'ai' ? <ReactMarkdown>{m.text}</ReactMarkdown> : m.text}
                 </div>
-                {m.video && (
+                    {m.video && cfg.videos && (
                   <>
                     <div className="tutor-video-label">
                       <svg viewBox="0 0 24 24" fill="currentColor">
