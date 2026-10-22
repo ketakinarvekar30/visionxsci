@@ -16,6 +16,14 @@ const TABS = [
   ['about', 'ℹ️', 'About'],
 ];
 const ACCENTS = ['#0f1c2e', '#2f6bff', '#00b894', '#ff4d5e', '#8b5cf6'];
+// accepts "18:30" or the older "6:30 PM" and returns "18:30" for the time picker
+const to24 = (t = '') => {
+  const m = /(\d+):(\d+)\s*(AM|PM)?/i.exec(t);
+  if (!m) return '18:00';
+  let h = Number(m[1]);
+  if (m[3]) h = (h % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+  return `${String(h).padStart(2, '0')}:${m[2]}`;
+};
 const GRADES = ['Std 6', 'Std 7', 'Std 8', 'Std 9', 'Std 10', 'Std 11', 'Std 12', 'College'];
 
 function Switch({ on, onChange, label }) {
@@ -279,16 +287,13 @@ function Settings() {
                 <Switch on={s.remind} onChange={(v) => set({ remind: v })} label="Daily reminder" />
               </Row>
               <Row title="Reminder time">
-                <select value={s.remindTime} onChange={(e) => set({ remindTime: e.target.value })} aria-label="Reminder time">
-                  {['5:00 PM', '6:00 PM', '7:00 PM', '8:00 PM'].map((t) => <option key={t}>{t}</option>)}
-                </select>
+                  <input type="time" value={to24(s.remindTime)} onChange={(e) => e.target.value && set({ remindTime: e.target.value })} aria-label="Reminder time" />
+               
               </Row>
               <Row title="Streak in danger" hint="Warn me if I have not studied by evening.">
                 <Switch on={s.streakWarn} onChange={(v) => set({ streakWarn: v })} label="Streak warning" />
               </Row>
-              <Row title="New lessons and features">
-                <Switch on={s.news} onChange={(v) => set({ news: v })} label="News" />
-              </Row>
+              
             </div>
           )}
 

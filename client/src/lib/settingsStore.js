@@ -37,7 +37,7 @@ export const DEFAULTS = {
   quizHints: false,
   // reminders
   remind: true,
-  remindTime: '6:00 PM',
+  remindTime: '18:00',
   streakWarn: true,
   news: false,
 };

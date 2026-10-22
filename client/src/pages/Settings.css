@@ -33,7 +33,7 @@
 .st-seg button { cursor:pointer; padding:7px 14px; border-radius:9px; font:inherit; font-weight:600; font-size:13px; color:var(--st-mute); background:none; border:0; }
 .st-seg button.on { background:#fff; color:var(--st-ink); box-shadow:0 1px 4px rgba(0,0,0,.12); }
 
-.st select { font:inherit; color:var(--st-ink); background:var(--st-soft); border:1px solid var(--st-line); border-radius:12px; padding:10px 12px; min-width:0; max-width:100%; }
+.st select, .st input[type=time] { font:inherit; color:var(--st-ink); background:var(--st-soft); border:1px solid var(--st-line); border-radius:12px; padding:10px 12px; min-width:0; max-width:100%; }
 .st input[type=range] { accent-color:var(--st-teal); width:160px; }
 
 .st-profile { display:flex; align-items:center; gap:18px; padding:18px 0; }

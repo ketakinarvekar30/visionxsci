@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getProgress } from '../api/progressApi';
 import { getTopic, dsTopicIds, algoTopicIds } from '../data/topics';
+import { useSettings } from '../lib/settingsStore';
 
 const topics = [
   { name: 'Structure of the Atom', to: '/science-lab?topic=atom' },
@@ -55,7 +56,14 @@ function getGreeting() {
 
 const pageFor = (id) =>
   dsTopicIds.includes(id) ? '/ds-visualizer' : algoTopicIds.includes(id) ? '/algo-visualizer' : '/science-lab';
-
+// "6:00 PM" -> 18
+const toHour = (t = '') => {
+  const m = /(\d+):(\d+)\s*(AM|PM)?/i.exec(t);
+  if (!m) return 18;
+  let h = Number(m[1]);
+  if (m[3]) h = (h % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0);
+  return h + Number(m[2]) / 60;
+};
 const dayOfYear = () => Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
 
 const ago = (date) => {
@@ -91,6 +99,14 @@ function Dashboard() {
   const [metric, setMetric] = useState('xp');
   const [factIdx, setFactIdx] = useState(dayOfYear());
   const searchRef = useRef(null);
+  const [cfg] = useSettings();
+  const [dismissed, setDismissed] = useState(() => {
+    try { return localStorage.getItem('visionxsci_remind_dismissed') === new Date().toDateString(); } catch { return false; }
+  });
+  const dismissReminder = () => {
+    setDismissed(true);
+    try { localStorage.setItem('visionxsci_remind_dismissed', new Date().toDateString()); } catch { /* optional */ }
+  };
 
   useEffect(() => {
     getProgress().then(setData).catch(() => setData(null));
@@ -138,6 +154,17 @@ function Dashboard() {
   const todayIdx = week.findIndex((d) => d.today);
   const total = vals.reduce((a, b) => a + b, 0);
   const avg = todayIdx >= 0 ? Math.round(total / (todayIdx + 1)) : 0;
+    // reminders from Settings
+  const nowHour = new Date().getHours() + new Date().getMinutes() / 60;
+  const studiedToday = todayIdx >= 0 && ((week[todayIdx].xp || 0) + (week[todayIdx].steps || 0)) > 0;
+  let reminder = null;
+  if (data && !dismissed) {
+    if (cfg.streakWarn && streak > 0 && !studiedToday && nowHour >= 18) {
+      reminder = { warn: true, icon: '🔥', title: `Your ${streak}-day streak is in danger`, text: 'Finish one lesson step or a quiz today to keep it going.' };
+    } else if (cfg.remind && nowHour >= toHour(cfg.remindTime) && goal.length > 0 && goalDone < goal.length) {
+      reminder = { warn: false, icon: '⏰', title: 'Time to study', text: `You have ${goal.length - goalDone} daily goal${goal.length - goalDone > 1 ? 's' : ''} left today.` };
+    }
+  }
 
   const quizzes = data?.recentQuizzes || [];
   const avgScore = quizzes.length
@@ -185,7 +212,14 @@ function Dashboard() {
           <div className="streak">{streak > 0 ? `🔥 ${streak}-day streak` : 'Start your streak today'}</div>
         </div>
       </div>
-
+      {reminder && (
+        <div className={reminder.warn ? 'db-remind warn' : 'db-remind'} role="status">
+          <span aria-hidden="true">{reminder.icon}</span>
+          <div><b>{reminder.title}</b><small>{reminder.text}</small></div>
+          <Link to={last ? `${pageFor(last.topicId)}?topic=${last.topicId}&step=${last.done ? 0 : last.step}` : '/science-lab'}>Study now</Link>
+          <button type="button" onClick={dismissReminder} aria-label="Dismiss reminder">✕</button>
+        </div>
+      )}
       {/* level strip */}
       <section className="db-level">
         <div className="db-rank" aria-hidden="true">{rank.e}</div>
