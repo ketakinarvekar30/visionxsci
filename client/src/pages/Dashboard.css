@@ -374,3 +374,28 @@
 .dash .me { flex: none; }
 /* the sidebar (and its log out popup) always sits above page content */
 .dash .side { position: sticky; z-index: 500; }
+/* ================= Responsive: phone, tablet, laptop ================= */
+.dash .mobilebar, .dash .scrim { display: none; }
+
+@media (max-width: 900px) {
+  /* top bar with the menu button */
+  .dash .mobilebar { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 300; background: #fff; border-bottom: 1px solid #e6eef0; padding: 10px 16px; }
+  .dash .menu-btn { width: 42px; height: 42px; border-radius: 12px; border: 2px solid #e6eef0; background: #fff; font-size: 20px; cursor: pointer; color: var(--ink); line-height: 1; }
+  .dash .mb-brand { display: flex; align-items: center; gap: 10px; font: 700 18px 'Space Grotesk', sans-serif; }
+  .dash .mb-brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--coral); }
+
+  /* sidebar becomes a slide-in drawer */
+  .dash .side { display: flex; position: fixed; top: 0; bottom: 0; left: calc(-1 * min(290px, 86vw) - 20px); width: min(290px, 86vw); height: 100vh; height: 100dvh; z-index: 600; box-shadow: 0 0 40px rgba(20, 36, 51, .25); transition: left .25s ease; overflow: hidden; }
+  .dash .side.open { left: 0; }
+  .dash .scrim { display: block; position: fixed; inset: 0; background: rgba(20, 36, 51, .45); z-index: 550; }
+
+  .dash .main { padding: 18px 20px 40px; }
+}
+
+@media (max-width: 600px) {
+  .dash .main { padding: 14px 14px 36px; }
+  .dash .top { margin-bottom: 18px; }
+  .dash .tools { width: 100%; flex-wrap: wrap; }
+  .dash .search { width: 100%; flex: 1 1 100%; box-sizing: border-box; }
+  .dash .search kbd { display: none; }
+}

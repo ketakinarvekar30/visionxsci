@@ -23,10 +23,10 @@ const links = [
   { to: '/ds-visualizer', label: 'Data Structures', icon: icons.ds },
   { to: '/play-zone', label: 'Play Zone', icon: icons.playzone, className: 'navplay' },
   { to: '/ai-tutor', label: 'AI Tutor', icon: icons.ai },
-    { to: '/quiz', label: 'AI Quiz', icon: icons.quiz },
+  { to: '/quiz', label: 'AI Quiz', icon: icons.quiz },
 ];
 
-function Sidebar() {
+function Sidebar({ open = false }) {
   const { user, logoutUser } = useContext(AuthContext);
   const navigate = useNavigate();
   const location = useLocation();
@@ -63,7 +63,7 @@ function Sidebar() {
   else navigate(`/science-lab?topic=${id}`);
 };
   return (
-    <aside className="side">
+      <aside className={`side ${open ? 'open' : ''}`}>
       <div className="brand"><span className="dot"></span> VisionXSci</div>
 
       <div className="nav">
