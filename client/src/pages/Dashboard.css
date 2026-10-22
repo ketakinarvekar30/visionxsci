@@ -367,3 +367,10 @@
   .dash .db-bgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash .atom { opacity: .35; }
 }
+/* keep Settings, Credits and Log out always visible; only the Tracks list scrolls */
+.dash .side { overflow: hidden; }
+.dash .track-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.dash .bottom-nav { margin-top: 0; flex: none; }
+.dash .me { flex: none; }
+/* the sidebar (and its log out popup) always sits above page content */
+.dash .side { position: sticky; z-index: 500; }

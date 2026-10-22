@@ -4,7 +4,7 @@ import axios from 'axios';
 import { saveQuiz } from '../api/progressApi';
 import './Quiz.css';
 
-const API_URL = 'http://localhost:5000/api/quiz';
+const API_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/quiz`;
 const HISTORY_KEY = 'visionxsci_quiz_history';
 
 const TOPIC_GROUPS = [
