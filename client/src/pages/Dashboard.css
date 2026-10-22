@@ -413,3 +413,5 @@
   .dash .lab-actions button { padding: 14px; }
   .dash .lab-controls .play { width: 100%; }
 }
+/* keep scene labels inside the 3D box (so they never cover the menu) */
+.dash .lab-canvas { position: relative; z-index: 0; isolation: isolate; }
