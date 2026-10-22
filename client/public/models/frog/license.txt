@@ -1,0 +1,11 @@
+Model Information:
+* title:	Red Eyed Tree Frog
+* source:	https://sketchfab.com/3d-models/red-eyed-tree-frog-8540e81fe3bd475e8edd7597ca9ee0ea
+* author:	MadeByYeshe (https://sketchfab.com/MadeByYeshe)
+
+Model License:
+* license type:	CC-BY-NC-ND-4.0 (http://creativecommons.org/licenses/by-nc-nd/4.0/)
+* requirements:	Author must be credited. No commercial use. Modified versions can not be distributed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Red Eyed Tree Frog" (https://sketchfab.com/3d-models/red-eyed-tree-frog-8540e81fe3bd475e8edd7597ca9ee0ea) by MadeByYeshe (https://sketchfab.com/MadeByYeshe) licensed under CC-BY-NC-ND-4.0 (http://creativecommons.org/licenses/by-nc-nd/4.0/)

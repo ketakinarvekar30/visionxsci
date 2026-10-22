@@ -1,0 +1,132 @@
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 60px 20px 40px;
+  position: relative;
+  overflow: hidden;
+  background: #eefaf7;
+  color: #142433;
+  font-family: 'Inter', sans-serif;
+}
+.login-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, #ffffff 1.5px, transparent 1.5px);
+  background-size: 26px 26px;
+  opacity: 0.6;
+}
+
+.login-page .atom {
+  position: relative;
+  width: 340px;
+  height: 340px;
+  z-index: 1;
+  margin-bottom: 8px;
+}
+.login-page .nucleus {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 34px; height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  background: #ff5d5d;
+  box-shadow: 0 0 0 10px rgba(255,93,93,0.12);
+}
+.login-page .orbit {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 340px; height: 150px;
+  margin: -75px 0 0 -170px;
+  border: 2px solid rgba(20,36,51,0.15);
+  border-radius: 50%;
+}
+.login-page .orbit.o1 { animation: spin1 7s linear infinite; }
+.login-page .orbit.o2 { animation: spin2 10s linear infinite; }
+.login-page .orbit.o3 { animation: spin3 13s linear infinite; }
+@keyframes spin1 { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin2 { from { transform: rotate(60deg); } to { transform: rotate(-300deg); } }
+@keyframes spin3 { from { transform: rotate(120deg); } to { transform: rotate(480deg); } }
+
+.login-page .electron {
+  position: absolute;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  top: -7px; left: 50%;
+  margin-left: -7px;
+}
+.login-page .e1 { background: #2f6ff0; }
+.login-page .e2 { background: #00c2a8; }
+.login-page .e3 { background: #ffc93c; }
+
+.login-page .brand {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 10px;
+  font-weight: 700; font-size: 20px;
+  margin-bottom: 18px;
+  font-family: 'Space Grotesk', sans-serif;
+}
+.login-page .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: #ff5d5d; }
+
+.login-page h1 {
+  position: relative; z-index: 1;
+  font-size: clamp(28px, 5vw, 38px);
+  font-weight: 700; line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-align: center;
+  margin: 0 0 12px;
+  font-family: 'Space Grotesk', sans-serif;
+}
+.login-page .sub {
+  position: relative; z-index: 1;
+  color: #55677a;
+  font-size: 15px;
+  text-align: center;
+  max-width: 420px;
+  margin: 0 0 36px;
+}
+
+.login-page form {
+  position: relative; z-index: 1;
+  display: flex; flex-direction: column; gap: 18px;
+  width: 100%; max-width: 380px;
+}
+.login-page label { font-size: 13px; font-weight: 600; color: #55677a; display: block; margin-bottom: 6px; }
+.login-page input {
+  width: 100%; font-family: 'Inter', sans-serif; font-size: 15px;
+  padding: 12px 4px; border: none; border-bottom: 2px solid #e3e8ec;
+  background: transparent; color: #142433; outline: none;
+  transition: border-color 0.2s;
+}
+.login-page input:focus { border-bottom-color: #2f6ff0; }
+.login-page input::placeholder { color: #aab4bd; }
+
+.login-page button.primary {
+  margin-top: 10px; border: none; cursor: pointer;
+  padding: 14px 20px; border-radius: 10px;
+  background: #142433; color: white;
+  font-weight: 600; font-size: 15px;
+  transition: transform 0.15s, background 0.2s;
+}
+.login-page button.primary:hover { background: #2f6ff0; transform: translateY(-1px); }
+
+.login-page .foot { position: relative; z-index: 1; margin-top: 28px; font-size: 14px; color: #55677a; }
+.login-page .foot a { color: #ff5d5d; font-weight: 600; text-decoration: none; }
+.login-page .foot a:hover { text-decoration: underline; }
+
+.login-page .tags { position: relative; z-index: 1; display: flex; gap: 8px; margin-top: 36px; flex-wrap: wrap; justify-content: center; }
+.login-page .tag { font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px; }
+.login-page .tag.t1 { background: #e6faf6; color: #007a68; }
+.login-page .tag.t2 { background: #fff0ec; color: #c73f2f; }
+.login-page .tag.t3 { background: #eaf1ff; color: #1c4fc0; }
+.login-page .tag.t4 { background: #fff8e2; color: #93720a; }
+
+.login-page .error-msg {
+  color: #dc2626;
+  background: #fef2f2;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}

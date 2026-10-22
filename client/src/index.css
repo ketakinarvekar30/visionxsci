@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: 'Space Grotesk', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --color-ink: #142433;
+  --color-ink-soft: #55677a;
+  --color-teal: #00c2a8;
+  --color-coral: #ff5d5d;
+  --color-blue: #2f6ff0;
+  --color-yellow: #ffc93c;
+  --color-panel-tint: #eefaf7;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  color: #142433;
+}
+
+h1, h2, h3, .font-display {
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+@keyframes spin1 { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin2 { from { transform: rotate(60deg); } to { transform: rotate(-300deg); } }
+@keyframes spin3 { from { transform: rotate(120deg); } to { transform: rotate(480deg); } }
