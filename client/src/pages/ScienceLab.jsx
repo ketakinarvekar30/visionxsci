@@ -70,6 +70,7 @@ function ScienceLab({ section }) {
   const [capOpen, setCapOpen] = useState(true);
   const [readyId, setReadyId] = useState('');
   const labRef = useRef(null);
+  const narrow = typeof window !== 'undefined' && window.innerWidth <= 700;
 
   const lessonRef = useRef(false);
   const token = useRef(0);
@@ -363,7 +364,7 @@ function ScienceLab({ section }) {
           className="lab-panel"
           style={
             isFs
-              ? { position: 'absolute', right: 16, bottom: 16, width: 'min(720px, calc(100% - 340px))', maxHeight: '46vh', overflowY: 'auto', zIndex: 4, padding: 16, borderRadius: 18, background: 'rgba(12,22,38,.9)', color: '#fff', backdropFilter: 'blur(6px)', boxShadow: '0 12px 30px rgba(0,0,0,.5)', display: capOpen ? 'block' : 'none' }
+            ? { position: 'absolute', right: narrow ? 10 : 16, left: narrow ? 10 : 'auto', bottom: narrow ? 10 : 16, width: narrow ? 'auto' : 'min(720px, calc(100% - 340px))', maxHeight: narrow ? '42vh' : '46vh', overflowY: 'auto', zIndex: 2147483000, padding: narrow ? 14 : 16, borderRadius: 18, background: narrow ? '#0c1626' : 'rgba(12,22,38,.9)', color: '#fff', backdropFilter: 'blur(6px)', boxShadow: '0 12px 30px rgba(0,0,0,.5)', display: capOpen ? 'block' : 'none' }
               : undefined
           }
         >
