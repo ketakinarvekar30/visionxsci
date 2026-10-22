@@ -399,3 +399,17 @@
   .dash .search { width: 100%; flex: 1 1 100%; box-sizing: border-box; }
   .dash .search kbd { display: none; }
 }
+/* ===== Lessons on tablets and phones ===== */
+@media (max-width: 1000px) {
+  .dash .lab-canvas { height: min(72vw, 520px); min-height: 340px; }
+  .dash .lab-panel { max-height: none; overflow: visible; }
+}
+@media (max-width: 600px) {
+  .dash .lab-canvas { height: min(100vw, 440px); min-height: 300px; border-radius: 20px; }
+  .dash .lab-hint { font-size: 11px; left: 10px; bottom: 10px; padding: 5px 10px; }
+  .dash .lab-panel { padding: 18px; border-radius: 20px; }
+  .dash .lab-panel h3 { font-size: 20px; }
+  .dash .lab-panel p, .dash .bubble p { font-size: 14px; }
+  .dash .lab-actions button { padding: 14px; }
+  .dash .lab-controls .play { width: 100%; }
+}
