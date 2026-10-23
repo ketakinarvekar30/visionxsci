@@ -1,7 +1,23 @@
-import { useRef, useMemo } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls, Html } from '@react-three/drei';
+import { useRef, useMemo, useEffect } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls, Html, Sparkles } from '@react-three/drei';
 import * as THREE from 'three';
+
+/* ------------------------------------------------------------------ */
+/*  Small helpers                                                      */
+/* ------------------------------------------------------------------ */
+
+// seeded random so the plant looks the same every time it loads
+const rng = (seed) => () => {
+  seed |= 0;
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const clamp = THREE.MathUtils.clamp;
+const mix = THREE.MathUtils.lerp;
+const sstep = THREE.MathUtils.smoothstep;
 
 function Tooltip({ position, children, active }) {
   if (!active || !children) return null;
@@ -26,298 +42,742 @@ function Tooltip({ position, children, active }) {
   );
 }
 
-// Soil block the plant sits in. It's solid most of the time, and fades out on the
-// "roots" step so the root system underneath becomes visible instead of hidden.
-function Soil({ seeThrough }) {
+/* ------------------------------------------------------------------ */
+/*  Shared plant data (stem curve, roots, leaves)                      */
+/* ------------------------------------------------------------------ */
+
+const STEM_CURVE = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 0, 0),
+  new THREE.Vector3(0.015, 0.5, 0.01),
+  new THREE.Vector3(-0.01, 1.0, -0.005),
+  new THREE.Vector3(0.01, 1.5, 0),
+  new THREE.Vector3(0, 1.75, 0),
+]);
+
+const soilR = (y) => 1.1 + (-y / 0.7) * 0.2; // soil block is a little wider at the bottom
+
+const ROOTS = (() => {
+  const r = rng(7);
+  const mains = [];
+  const hairs = [];
+  const count = 8;
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + 0.3;
+    const spread = 0.42 + (i % 3) * 0.12;
+    const depth = 0.4 + (i % 2) * 0.14 + r() * 0.06;
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(c * spread * 0.25, -depth * 0.3, s * spread * 0.25),
+      new THREE.Vector3(c * spread * 0.6 + (r() - 0.5) * 0.06, -depth * 0.62, s * spread * 0.6 + (r() - 0.5) * 0.06),
+      new THREE.Vector3(c * spread, -depth, s * spread),
+    ]);
+    mains.push(curve);
+    [0.42, 0.68, 0.9].forEach((t) => {
+      const base = curve.getPoint(t);
+      const a = angle + (r() - 0.5) * 2.2;
+      const end = new THREE.Vector3(base.x + Math.cos(a) * 0.15, base.y - 0.07 - r() * 0.07, base.z + Math.sin(a) * 0.15);
+      const mid = base.clone().lerp(end, 0.5).add(new THREE.Vector3(0, 0.02, 0));
+      hairs.push(new THREE.CatmullRomCurve3([base, mid, end]));
+    });
+  }
+  return { mains, hairs };
+})();
+
+// leaves spiral up the stem, each one turned by the "golden angle"
+const LEAVES = Array.from({ length: 7 }).map((_, i) => ({
+  y: 0.3 + i * 0.19,
+  ang: i === 5 ? 3.9 : i * 2.399,
+  tilt: 0.78 - i * 0.07,
+  scale: Math.max(0.62, 1.25 - i * 0.1),
+  phase: i * 1.3,
+}));
+
+const leafMid = (l) => {
+  const reach = 0.06 + 0.22 * l.scale;
+  return [Math.cos(l.ang) * reach * Math.cos(l.tilt), l.y + Math.sin(l.tilt) * reach, -Math.sin(l.ang) * reach * Math.cos(l.tilt)];
+};
+
+/* ------------------------------------------------------------------ */
+/*  Geometry builders                                                  */
+/* ------------------------------------------------------------------ */
+
+// leaf blade: pointed oval, gently curled, with a pale midrib and side veins painted in
+let _leaf;
+function leafGeometry() {
+  if (_leaf) return _leaf;
+  const L = 0.44;
+  const W = 0.105;
+  const geo = new THREE.PlaneGeometry(1, 1, 24, 10);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const dark = new THREE.Color('#2f7d32');
+  const light = new THREE.Color('#7ccb6c');
+  const vein = new THREE.Color('#bdeaa0');
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) + 0.5;
+    const v = pos.getY(i) * 2;
+    const hw = W * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.7)), 0.85);
+    pos.setXYZ(i, u * L, -0.12 * u * u + 0.03 * Math.abs(v) * Math.sin(Math.PI * u), v * hw);
+    c.copy(dark).lerp(light, 0.3 + 0.55 * Math.abs(v));
+    const f = u * 5.5 - Math.abs(v) * 0.9;
+    const d = Math.min(f - Math.floor(f), 1 - (f - Math.floor(f)));
+    const sideVein = (1 - sstep(d, 0, 0.09)) * 0.32;
+    const midrib = (1 - sstep(Math.abs(v), 0.02, 0.14)) * 0.7;
+    c.lerp(vein, Math.max(sideVein, midrib));
+    colors.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  _leaf = geo;
+  return geo;
+}
+
+// flower petal: narrow at the base, round at the tip, cupped, pink gradient
+let _petal;
+function petalGeometry() {
+  if (_petal) return _petal;
+  const L = 0.27;
+  const W = 0.09;
+  const geo = new THREE.PlaneGeometry(1, 1, 22, 12);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const base = new THREE.Color('#fff2cf');
+  const midc = new THREE.Color('#ff9fca');
+  const tip = new THREE.Color('#ff72b4');
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) + 0.5;
+    const v = pos.getY(i) * 2;
+    const hw = W * Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.pow(u, 1.5))));
+    pos.setXYZ(i, u * L, 0.07 * v * v * Math.sin(Math.PI * Math.min(1, u * 1.1)) + 0.12 * Math.pow(u, 2.5), v * hw);
+    if (u < 0.35) c.copy(base).lerp(midc, u / 0.35);
+    else c.copy(midc).lerp(tip, (u - 0.35) / 0.65);
+    c.multiplyScalar(0.92 + 0.08 * Math.cos(v * 2.5));
+    colors.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  _petal = geo;
+  return geo;
+}
+
+// apple-like fruit: red to golden gradient, small dimple on top
+function useFruitGeometry() {
+  return useMemo(() => {
+    const geo = new THREE.SphereGeometry(0.13, 32, 24);
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const red = new THREE.Color('#d92b2b');
+    const gold = new THREE.Color('#f4b13c');
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      let y = pos.getY(i);
+      const z = pos.getZ(i);
+      const t = (y + 0.13) / 0.26;
+      const bulge = 1 + 0.1 * Math.sin(t * Math.PI) - 0.06 * t * t;
+      const r = Math.hypot(x, z);
+      if (y > 0) y -= Math.max(0, 1 - r / 0.05) * 0.035;
+      pos.setXYZ(i, x * bulge, y * 0.92, z * bulge);
+      c.copy(red).lerp(gold, Math.pow(clamp(t, 0, 1), 3) * 0.8 + 0.12 * Math.sin(Math.atan2(z, x) * 3) * 0.3);
+      colors.set([c.r, c.g, c.b], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }, []);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sky, sun, clouds, hills                                            */
+/* ------------------------------------------------------------------ */
+
+function Sky() {
+  const geo = useMemo(() => {
+    const g = new THREE.SphereGeometry(1, 32, 24);
+    const pos = g.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const top = new THREE.Color('#5fb0ff');
+    const mid = new THREE.Color('#d9eefc');
+    const bot = new THREE.Color('#e4f5df');
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const h = pos.getY(i);
+      if (h > 0) c.copy(mid).lerp(top, Math.pow(h, 0.65));
+      else c.copy(mid).lerp(bot, Math.pow(-h, 0.5));
+      colors.set([c.r, c.g, c.b], i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return g;
+  }, []);
   return (
-    <mesh position={[0, -0.35, 0]}>
-      <cylinderGeometry args={[1.1, 1.3, 0.7, 24]} />
-      <meshStandardMaterial color="#8a5a35" transparent opacity={seeThrough ? 0.15 : 1} roughness={0.9} />
+    <mesh scale={40} geometry={geo}>
+      <meshBasicMaterial vertexColors side={THREE.BackSide} toneMapped={false} fog={false} depthWrite={false} />
     </mesh>
   );
 }
 
-// Branching root system below ground, built from tube geometries along curved paths
-// radiating outward and down from the base of the stem, with thin hair-root offshoots
-// for a more natural, less "spoke-like" look.
-function Roots({ visible, focused }) {
-  if (!visible) return null;
-  const roots = useMemo(() => {
-    const mains = [];
-    const hairs = [];
-    const count = 6;
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2 + 0.3;
-      const spread = 0.4 + (i % 3) * 0.12;
-      const depth = 0.45 + (i % 2) * 0.18;
-      const mid = new THREE.Vector3(
-        Math.cos(angle) * spread * 0.55 + (Math.random() - 0.5) * 0.06,
-        -depth * 0.5,
-        Math.sin(angle) * spread * 0.55 + (Math.random() - 0.5) * 0.06
-      );
-      const end = new THREE.Vector3(Math.cos(angle) * spread, -depth, Math.sin(angle) * spread);
-      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), mid, end]);
-      mains.push(new THREE.TubeGeometry(curve, 12, 0.022, 6, false));
-
-      // a couple of thin hair-roots branching off the midpoint of each main root
-      for (let h = 0; h < 2; h++) {
-        const hAngle = angle + (h === 0 ? 0.5 : -0.5);
-        const hEnd = new THREE.Vector3(
-          mid.x + Math.cos(hAngle) * 0.12,
-          mid.y - 0.12,
-          mid.z + Math.sin(hAngle) * 0.12
-        );
-        const hCurve = new THREE.CatmullRomCurve3([mid, hEnd]);
-        hairs.push(new THREE.TubeGeometry(hCurve, 4, 0.006, 4, false));
-      }
-    }
-    return { mains, hairs };
-  }, []);
+function Sun() {
   return (
-    <group>
-      {roots.mains.map((geo, i) => (
-        <mesh key={`m${i}`} geometry={geo}>
-          <meshStandardMaterial color="#d8b27a" emissive={focused ? '#c99a52' : '#000'} emissiveIntensity={focused ? 0.3 : 0} roughness={0.85} />
-        </mesh>
-      ))}
-      {roots.hairs.map((geo, i) => (
-        <mesh key={`h${i}`} geometry={geo}>
-          <meshStandardMaterial color="#e6c694" emissive={focused ? '#c99a52' : '#000'} emissiveIntensity={focused ? 0.25 : 0} roughness={0.9} />
+    <group position={[5, 5.5, -9]}>
+      <mesh>
+        <sphereGeometry args={[0.55, 24, 16]} />
+        <meshBasicMaterial color="#fff6c2" toneMapped={false} fog={false} />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[1.0, 24, 16]} />
+        <meshBasicMaterial color="#fff0a0" transparent opacity={0.28} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} fog={false} />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[1.8, 24, 16]} />
+        <meshBasicMaterial color="#ffe98a" transparent opacity={0.12} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} fog={false} />
+      </mesh>
+    </group>
+  );
+}
+
+// soft beams of sunlight from the sun down onto the leaves (photosynthesis step)
+function Shaft({ from, to, active }) {
+  const ref = useRef();
+  const { pos, quat, len } = useMemo(() => {
+    const a = new THREE.Vector3(...from);
+    const b = new THREE.Vector3(...to);
+    const dir = b.clone().sub(a);
+    const length = dir.length();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    return { pos: a.clone().add(b).multiplyScalar(0.5), quat: q, len: length };
+  }, [from, to]);
+  useFrame((_, delta) => {
+    if (!ref.current) return;
+    const m = ref.current.material;
+    m.opacity = mix(m.opacity, active ? 0.13 : 0, Math.min(1, delta * 4));
+    ref.current.visible = m.opacity > 0.005;
+  });
+  return (
+    <mesh ref={ref} position={pos} quaternion={quat} visible={false}>
+      <cylinderGeometry args={[0.03, 0.3, len, 16, 1, true]} />
+      <meshBasicMaterial color="#ffe97a" transparent opacity={0} depthWrite={false} fog={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
+function Cloud({ x, y, z, s, speed }) {
+  const ref = useRef();
+  useFrame(({ clock }) => {
+    if (ref.current) ref.current.position.x = ((x + clock.elapsedTime * speed + 16) % 32) - 16;
+  });
+  return (
+    <group ref={ref} position={[x, y, z]} scale={s}>
+      {[[0, 0, 0, 0.7], [0.7, -0.08, 0.1, 0.55], [-0.7, -0.1, 0, 0.5], [0.25, 0.3, 0, 0.5], [-0.3, 0.22, 0.1, 0.45]].map(([cx, cy, cz, r], i) => (
+        <mesh key={i} position={[cx, cy, cz]}>
+          <sphereGeometry args={[r, 16, 12]} />
+          <meshStandardMaterial color="#ffffff" roughness={1} emissive="#ffffff" emissiveIntensity={0.35} />
         </mesh>
       ))}
     </group>
   );
 }
 
-// The main stem — thin and gently tapering (thicker near the soil, narrow near the
-// top), with a slight natural curve rather than a straight pipe.
+function Backdrop() {
+  return (
+    <group>
+      <Sky />
+      <Sun />
+      <mesh position={[-7, -3.4, -13]} scale={[8, 3.4, 4]}>
+        <sphereGeometry args={[1, 24, 16]} />
+        <meshStandardMaterial color="#8fcf74" roughness={1} />
+      </mesh>
+      <mesh position={[6, -3.8, -15]} scale={[10, 3.8, 4]}>
+        <sphereGeometry args={[1, 24, 16]} />
+        <meshStandardMaterial color="#72b862" roughness={1} />
+      </mesh>
+      <Cloud x={-6} y={3.6} z={-7} s={0.9} speed={0.12} />
+      <Cloud x={4} y={4.4} z={-9} s={1.2} speed={0.08} />
+      <Cloud x={-1} y={2.8} z={-11} s={1.0} speed={0.1} />
+    </group>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Ground: grass, soil layers, pebbles, wildflowers                   */
+/* ------------------------------------------------------------------ */
+
+const LAYERS = [
+  [0, -0.2, '#5a3920'],
+  [-0.2, -0.45, '#7b4e2d'],
+  [-0.45, -0.7, '#9b6c41'],
+];
+
+function Pebbles({ seeThrough }) {
+  const ref = useRef();
+  const matRef = useRef();
+  useFrame((_, delta) => {
+    const m = matRef.current;
+    if (!m) return;
+    m.opacity = mix(m.opacity, seeThrough ? 0.4 : 1, Math.min(1, delta * 4));
+    m.depthWrite = m.opacity > 0.9;
+  });
+  useEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    const r = rng(21);
+    const d = new THREE.Object3D();
+    const col = new THREE.Color();
+    const tones = ['#b9b2a6', '#8d877d', '#cfc4b0', '#a39a8a'];
+    for (let i = 0; i < 30; i++) {
+      const a = r() * Math.PI * 2;
+      const y = -0.08 - r() * 0.56;
+      const rad = soilR(y) * 0.995;
+      d.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad);
+      d.rotation.set(r() * 3, r() * 3, r() * 3);
+      const s = 0.018 + r() * 0.03;
+      d.scale.set(s * 1.2, s * 0.8, s);
+      d.updateMatrix();
+      m.setMatrixAt(i, d.matrix);
+      m.setColorAt(i, col.set(tones[i % tones.length]));
+    }
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, []);
+  return (
+    <instancedMesh ref={ref} args={[null, null, 30]}>
+      <icosahedronGeometry args={[1, 0]} />
+      <meshStandardMaterial ref={matRef} roughness={0.9} flatShading transparent />
+    </instancedMesh>
+  );
+}
+
+function GrassBlades() {
+  const ref = useRef();
+  useEffect(() => {
+    const m = ref.current;
+    if (!m) return;
+    const r = rng(5);
+    const d = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < 260; i++) {
+      const a = r() * Math.PI * 2;
+      const rad = 0.13 + Math.sqrt(r()) * 0.93;
+      const h = 0.09 + r() * 0.13;
+      d.position.set(Math.cos(a) * rad, 0.05 + h / 2, Math.sin(a) * rad);
+      d.rotation.set((r() - 0.5) * 0.5, r() * 6, (r() - 0.5) * 0.5);
+      d.scale.set(1, h / 0.18, 1);
+      d.updateMatrix();
+      m.setMatrixAt(i, d.matrix);
+      m.setColorAt(i, col.setHSL(0.27 + r() * 0.06, 0.55, 0.32 + r() * 0.16));
+    }
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  }, []);
+  return (
+    <instancedMesh ref={ref} args={[null, null, 260]}>
+      <coneGeometry args={[0.014, 0.18, 3]} />
+      <meshStandardMaterial roughness={0.8} />
+    </instancedMesh>
+  );
+}
+
+function Wildflowers() {
+  const items = useMemo(() => {
+    const r = rng(11);
+    const heads = ['#ffffff', '#ffe066', '#c9a7ff', '#ffffff', '#ffb3d1', '#ffe066'];
+    return heads.map((c, i) => {
+      const a = (i / heads.length) * Math.PI * 2 + r();
+      const rad = 0.45 + r() * 0.5;
+      return { x: Math.cos(a) * rad, z: Math.sin(a) * rad, h: 0.1 + r() * 0.07, c };
+    });
+  }, []);
+  return (
+    <group>
+      {items.map((f, i) => (
+        <group key={i} position={[f.x, 0.05, f.z]}>
+          <mesh position={[0, f.h / 2, 0]}>
+            <cylinderGeometry args={[0.004, 0.004, f.h, 5]} />
+            <meshStandardMaterial color="#3f8f3a" />
+          </mesh>
+          <mesh position={[0, f.h, 0]}>
+            <sphereGeometry args={[0.024, 10, 8]} />
+            <meshStandardMaterial color={f.c} roughness={0.5} />
+          </mesh>
+          <mesh position={[0, f.h + 0.01, 0]}>
+            <sphereGeometry args={[0.012, 8, 6]} />
+            <meshStandardMaterial color="#f5a623" />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+// the cut-away ground. On the "roots" step the soil fades so the roots show through.
+function Ground({ seeThrough }) {
+  const mats = useRef([]);
+  const cap = useRef();
+  useFrame((_, delta) => {
+    const k = Math.min(1, delta * 4);
+    const target = seeThrough ? 0.3 : 1;
+    mats.current.forEach((m) => {
+      if (!m) return;
+      m.opacity = mix(m.opacity, target, k);
+      m.depthWrite = m.opacity > 0.9;
+    });
+    if (cap.current) {
+      cap.current.opacity = mix(cap.current.opacity, seeThrough ? 0.35 : 1, k);
+      cap.current.depthWrite = cap.current.opacity > 0.9;
+    }
+  });
+  return (
+    <group>
+      {LAYERS.map(([top, bot, color], i) => (
+        <mesh key={i} position={[0, (top + bot) / 2, 0]}>
+          <cylinderGeometry args={[soilR(top), soilR(bot), top - bot, 48]} />
+          <meshStandardMaterial ref={(m) => (mats.current[i] = m)} color={color} transparent roughness={0.95} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.025, 0]}>
+        <cylinderGeometry args={[1.12, 1.1, 0.05, 48]} />
+        <meshStandardMaterial ref={cap} color="#5fae4e" transparent roughness={0.9} />
+      </mesh>
+      <Pebbles seeThrough={seeThrough} />
+      <group visible={!seeThrough}>
+        <GrassBlades />
+        <Wildflowers />
+      </group>
+      <ShadowBlob />
+    </group>
+  );
+}
+
+function ShadowBlob() {
+  const tex = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(10,40,10,.55)');
+    grad.addColorStop(1, 'rgba(10,40,10,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }, []);
+  return (
+    <mesh position={[0, 0.056, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <circleGeometry args={[0.85, 32]} />
+      <meshBasicMaterial map={tex} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Roots, water flow and stem                                         */
+/* ------------------------------------------------------------------ */
+
+const _tmp = new THREE.Vector3();
+
+// little glowing droplets travelling along curves (water going up, sugar going down)
+function Flow({ active, curves, count, color, reverse = false, speed = 0.16, size = 0.02, offset = 0 }) {
+  const ref = useRef();
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  useFrame(({ clock }) => {
+    const m = ref.current;
+    if (!m) return;
+    m.visible = active;
+    if (!active) return;
+    const t = clock.elapsedTime;
+    for (let i = 0; i < count; i++) {
+      const curve = curves[i % curves.length];
+      let u = (t * speed + i * 0.618034) % 1;
+      if (reverse) u = 1 - u;
+      curve.getPoint(u, _tmp);
+      dummy.position.copy(_tmp);
+      dummy.position.x += Math.cos(i * 2.4) * offset;
+      dummy.position.z += Math.sin(i * 2.4) * offset;
+      dummy.scale.setScalar(size * (0.55 + 0.45 * Math.sin(Math.PI * u)));
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
+  });
+  return (
+    <instancedMesh ref={ref} args={[null, null, count]} frustumCulled={false}>
+      <sphereGeometry args={[1, 10, 8]} />
+      <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.1} roughness={0.2} />
+    </instancedMesh>
+  );
+}
+
+function Roots({ visible, focused }) {
+  const geos = useMemo(
+    () => ({
+      mains: ROOTS.mains.map((c) => new THREE.TubeGeometry(c, 20, 0.02, 6, false)),
+      hairs: ROOTS.hairs.map((c) => new THREE.TubeGeometry(c, 8, 0.0055, 4, false)),
+    }),
+    []
+  );
+  const glow = focused ? 0.28 : 0;
+  return (
+    <group visible={visible}>
+      {geos.mains.map((g, i) => (
+        <mesh key={`m${i}`} geometry={g}>
+          <meshStandardMaterial color="#e0bb86" emissive="#c99a52" emissiveIntensity={glow} roughness={0.8} />
+        </mesh>
+      ))}
+      {geos.hairs.map((g, i) => (
+        <mesh key={`h${i}`} geometry={g}>
+          <meshStandardMaterial color="#efd6a8" emissive="#c99a52" emissiveIntensity={glow * 0.8} roughness={0.9} />
+        </mesh>
+      ))}
+      <Flow active={visible} curves={[...ROOTS.mains, ...ROOTS.hairs]} count={64} color="#18a8ff" reverse speed={0.14} size={0.022} />
+    </group>
+  );
+}
+
 function Stem({ focused }) {
   const geo = useMemo(() => {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0.015, 0.5, 0.01),
-      new THREE.Vector3(-0.01, 1.0, -0.005),
-      new THREE.Vector3(0.01, 1.5, 0),
-      new THREE.Vector3(0, 1.75, 0),
-    ]);
-    const segments = 32;
-    const geometry = new THREE.TubeGeometry(curve, segments, 0.032, 8, false);
-
-    // taper the tube radius from thicker at the base to thin near the top
+    const geometry = new THREE.TubeGeometry(STEM_CURVE, 48, 0.036, 10, false);
     const pos = geometry.attributes.position;
-    const radial = geometry.attributes.uv; // uv.y runs 0 -> 1 along the tube
+    const uv = geometry.attributes.uv;
     for (let i = 0; i < pos.count; i++) {
-      const t = radial.getY(i);
-      const scale = THREE.MathUtils.lerp(1.0, 0.45, t);
-      const px = pos.getX(i);
-      const py = pos.getY(i);
-      const pz = pos.getZ(i);
-      const point = curve.getPointAt(t);
-      const dx = (px - point.x) * scale;
-      const dz = (pz - point.z) * scale;
-      pos.setX(i, point.x + dx);
-      pos.setZ(i, point.z + dz);
-      pos.setY(i, py);
+      const t = uv.getX(i); // 0 at the base -> 1 at the top
+      const k = mix(1.0, 0.5, t);
+      const p = STEM_CURVE.getPointAt(t);
+      pos.setX(i, p.x + (pos.getX(i) - p.x) * k);
+      pos.setZ(i, p.z + (pos.getZ(i) - p.z) * k);
     }
     pos.needsUpdate = true;
     geometry.computeVertexNormals();
     return geometry;
   }, []);
+  const mat = useRef();
+  useFrame((_, delta) => {
+    if (!mat.current) return;
+    mat.current.opacity = mix(mat.current.opacity, focused ? 0.3 : 1, Math.min(1, delta * 5));
+    mat.current.depthWrite = mat.current.opacity > 0.9;
+  });
   return (
-    <mesh geometry={geo}>
-      <meshStandardMaterial color="#4c9a4a" emissive={focused ? '#6fd66c' : '#000'} emissiveIntensity={focused ? 0.3 : 0} roughness={0.65} />
-    </mesh>
+    <group>
+      <mesh geometry={geo}>
+        <meshStandardMaterial ref={mat} color="#4c9a4a" transparent roughness={0.6} emissive="#6fd66c" emissiveIntensity={focused ? 0.25 : 0} />
+      </mesh>
+      {/* nodes where the leaves attach */}
+      {LEAVES.map((l, i) => (
+        <mesh key={i} position={[0, l.y, 0]}>
+          <sphereGeometry args={[0.026 * (1 - (l.y / 1.75) * 0.4), 10, 8]} />
+          <meshStandardMaterial color="#3f8a3d" roughness={0.7} />
+        </mesh>
+      ))}
+      <Flow active={focused} curves={[STEM_CURVE]} count={18} color="#18a8ff" speed={0.2} size={0.02} offset={0.012} />
+      <Flow active={focused} curves={[STEM_CURVE]} count={12} color="#ff9d1c" reverse speed={0.12} size={0.018} offset={0.008} />
+    </group>
   );
 }
 
-// A single leaf: a pointed oval blade with a smooth tapered tip, a short stalk
-// (petiole) connecting it to the stem, and a visible center vein.
-function Leaf({ side, height, tilt, scale = 1, focused }) {
-  const geo = useMemo(() => {
-    const s = new THREE.Shape();
-    s.moveTo(0, 0);
-    s.quadraticCurveTo(0.06, 0.07, 0.14, 0.09);
-    s.quadraticCurveTo(0.26, 0.11, 0.34, 0.02);
-    s.quadraticCurveTo(0.26, -0.1, 0.14, -0.09);
-    s.quadraticCurveTo(0.06, -0.07, 0, 0);
-    return new THREE.ExtrudeGeometry(s, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 });
-  }, []);
+/* ------------------------------------------------------------------ */
+/*  Leaves                                                             */
+/* ------------------------------------------------------------------ */
+
+function Leaf({ y, ang, tilt, scale, phase, focused }) {
+  const geo = leafGeometry();
+  const swing = useRef();
+  useFrame(({ clock }) => {
+    if (swing.current) swing.current.rotation.z = tilt + Math.sin(clock.elapsedTime * 0.9 + phase) * 0.035;
+  });
   return (
-    <group position={[0, height, 0]} rotation={[0, 0, side * tilt]} scale={[scale, scale, scale]}>
-      {/* petiole (leaf stalk) */}
-      <mesh position={[side * 0.025, 0, 0]} rotation={[0, 0, 0]}>
-        <cylinderGeometry args={[0.006, 0.01, 0.05, 6]} />
-        <meshStandardMaterial color="#3d8a3b" />
-      </mesh>
-      <mesh
-        geometry={geo}
-        position={[side * 0.05, 0, 0]}
-        rotation={[Math.PI / 2, 0, side > 0 ? 0 : Math.PI]}
-      >
-        <meshStandardMaterial
-          color="#5fb35a"
-          emissive={focused ? '#7be878' : '#000'}
-          emissiveIntensity={focused ? 0.3 : 0}
-          roughness={0.5}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      <mesh position={[side * 0.05, 0, 0.007]}>
-        <boxGeometry args={[0.32, 0.005, 0.004]} />
-        <meshStandardMaterial color="#2f6e2d" />
-      </mesh>
+    <group position={[0, y, 0]} rotation={[0, ang, 0]}>
+      <group ref={swing} rotation={[0, 0, tilt]} scale={scale}>
+        <mesh position={[0.035, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.006, 0.01, 0.075, 6]} />
+          <meshStandardMaterial color="#3d8a3b" />
+        </mesh>
+        <mesh geometry={geo} position={[0.07, 0, 0]}>
+          <meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.55} emissive="#7be878" emissiveIntensity={focused ? 0.28 : 0} />
+        </mesh>
+      </group>
     </group>
   );
 }
 
 function Leaves({ visible, focused }) {
-  if (!visible) return null;
   return (
-    <group>
-      <Leaf side={1} height={0.5} tilt={0.6} scale={0.9} focused={focused} />
-      <Leaf side={-1} height={0.78} tilt={0.55} scale={1.05} focused={focused} />
-      <Leaf side={1} height={1.05} tilt={0.5} scale={1} focused={focused} />
-      <Leaf side={-1} height={1.3} tilt={0.45} scale={0.85} focused={focused} />
+    <group visible={visible}>
+      {LEAVES.map((l, i) => (
+        <Leaf key={i} {...l} focused={focused} />
+      ))}
+      {/* oxygen drifting away from the leaves */}
+      {focused && <Sparkles count={28} scale={[1.3, 1.5, 1.3]} position={[0, 1, 0]} size={4} speed={0.5} color="#c8f7ff" opacity={0.9} />}
     </group>
   );
 }
 
-// A single rounded petal — a teardrop shape, wider and rounder near the tip rather
-// than a thin sliver, which reads much more like a real flower petal.
-function usePetalGeometry() {
-  return useMemo(() => {
-    const s = new THREE.Shape();
-    s.moveTo(0, 0);
-    s.quadraticCurveTo(0.05, 0.02, 0.065, 0.1);
-    s.quadraticCurveTo(0.08, 0.19, 0, 0.24);
-    s.quadraticCurveTo(-0.08, 0.19, -0.065, 0.1);
-    s.quadraticCurveTo(-0.05, 0.02, 0, 0);
-    return new THREE.ExtrudeGeometry(s, { depth: 0.008, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 });
-  }, []);
-}
+/* ------------------------------------------------------------------ */
+/*  Flower, bees, butterfly                                            */
+/* ------------------------------------------------------------------ */
 
-// Flower: two staggered rings of rounded petals (so it doesn't look like a flat
-// pinwheel) around a domed, textured-looking center.
+const PETAL_RINGS = [
+  // count, tilt, scale, angle offset, y
+  [8, 0.2, 1.0, 0, -0.012],
+  [7, 0.6, 0.88, 0.4, 0.0],
+  [6, 1.0, 0.68, 0.2, 0.012],
+];
+
 function Flower({ visible, focused }) {
-  if (!visible) return null;
-  const petalGeo = usePetalGeometry();
-  const outerCount = 6;
-  const innerCount = 5;
+  const geo = petalGeometry();
+  const leafG = leafGeometry();
+  const head = useRef();
+  useFrame(({ clock }) => {
+    if (!head.current) return;
+    const t = clock.elapsedTime;
+    head.current.rotation.z = Math.sin(t * 0.8) * 0.045;
+    head.current.rotation.x = Math.cos(t * 0.6) * 0.035;
+  });
+  const glow = focused ? 0.3 : 0;
   return (
-    <group position={[0, 1.78, 0]}>
-      {/* outer ring, laid flatter */}
-      {Array.from({ length: outerCount }).map((_, i) => {
-        const angle = (i / outerCount) * Math.PI * 2;
-        return (
-          <mesh
-            key={`o${i}`}
-            geometry={petalGeo}
-            position={[Math.cos(angle) * 0.035, -0.01, Math.sin(angle) * 0.035]}
-            rotation={[Math.PI / 2.3, 0, -angle]}
-          >
-            <meshStandardMaterial
-              color="#ff6fb5"
-              emissive={focused ? '#ff8fc8' : '#000'}
-              emissiveIntensity={focused ? 0.3 : 0}
-              roughness={0.45}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        );
-      })}
-      {/* inner ring, angled up more, smaller, offset between the outer petals */}
-      {Array.from({ length: innerCount }).map((_, i) => {
-        const angle = (i / innerCount) * Math.PI * 2 + Math.PI / innerCount;
-        return (
-          <mesh
-            key={`i${i}`}
-            geometry={petalGeo}
-            position={[Math.cos(angle) * 0.02, 0.01, Math.sin(angle) * 0.02]}
-            rotation={[Math.PI / 3.2, 0, -angle]}
-            scale={[0.65, 0.65, 0.65]}
-          >
-            <meshStandardMaterial
-              color="#ff8fc8"
-              emissive={focused ? '#ffb0da' : '#000'}
-              emissiveIntensity={focused ? 0.3 : 0}
-              roughness={0.4}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        );
-      })}
-      {/* domed center with a bumpy pollen texture look via small spheres */}
-      <mesh position={[0, 0.02, 0]}>
-        <sphereGeometry args={[0.055, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color="#ffc93c" roughness={0.6} emissive={focused ? '#ffd966' : '#000'} emissiveIntensity={focused ? 0.3 : 0} />
-      </mesh>
-      {Array.from({ length: 10 }).map((_, i) => {
-        const a = (i / 10) * Math.PI * 2;
-        const r = 0.03 + (i % 2) * 0.012;
-        return (
-          <mesh key={`p${i}`} position={[Math.cos(a) * r, 0.045, Math.sin(a) * r]}>
-            <sphereGeometry args={[0.006, 6, 6]} />
-            <meshStandardMaterial color="#e8960a" />
-          </mesh>
-        );
-      })}
+    <group position={[0, 1.78, 0]} visible={visible}>
+      <group ref={head}>
+        {PETAL_RINGS.map(([count, tilt, scale, off, y], r) =>
+          Array.from({ length: count }).map((_, i) => (
+            <group key={`${r}-${i}`} rotation={[0, (i / count) * Math.PI * 2 + off, 0]} position={[0, y, 0]}>
+              <mesh geometry={geo} position={[0.018, 0, 0]} rotation={[0, 0, tilt]} scale={scale}>
+                <meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.45} emissive="#ff8fc8" emissiveIntensity={0.14 + glow} />
+              </mesh>
+            </group>
+          ))
+        )}
+        {/* green sepals under the flower */}
+        {Array.from({ length: 5 }).map((_, i) => (
+          <group key={`s${i}`} rotation={[0, (i / 5) * Math.PI * 2 + 0.3, 0]} position={[0, -0.03, 0]}>
+            <mesh geometry={leafG} rotation={[0, 0, -0.45]} scale={0.2}>
+              <meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.6} />
+            </mesh>
+          </group>
+        ))}
+        <mesh position={[0, -0.025, 0]}>
+          <sphereGeometry args={[0.038, 12, 10]} />
+          <meshStandardMaterial color="#4c9a4a" />
+        </mesh>
+        {/* pistil */}
+        <mesh position={[0, 0.045, 0]}>
+          <cylinderGeometry args={[0.006, 0.01, 0.09, 8]} />
+          <meshStandardMaterial color="#a8d86a" />
+        </mesh>
+        <mesh position={[0, 0.095, 0]}>
+          <sphereGeometry args={[0.02, 12, 10]} />
+          <meshStandardMaterial color="#c9e86a" emissive="#ffe066" emissiveIntensity={glow} />
+        </mesh>
+        {/* stamens with pollen-covered anthers */}
+        {Array.from({ length: 12 }).map((_, i) => (
+          <group key={`st${i}`} rotation={[0, (i / 12) * Math.PI * 2, 0]}>
+            <group rotation={[0, 0, -0.3 - (i % 3) * 0.07]}>
+              <mesh position={[0, 0.045, 0]}>
+                <cylinderGeometry args={[0.0025, 0.0025, 0.09, 5]} />
+                <meshStandardMaterial color="#f6efc2" />
+              </mesh>
+              <mesh position={[0, 0.093, 0]}>
+                <sphereGeometry args={[0.011, 8, 6]} />
+                <meshStandardMaterial color="#f2a516" emissive="#ffc933" emissiveIntensity={0.25 + glow} />
+              </mesh>
+            </group>
+          </group>
+        ))}
+      </group>
+      {focused && <Sparkles count={26} scale={[0.8, 0.6, 0.8]} position={[0, 0.1, 0]} size={3} speed={0.35} color="#ffd54a" />}
     </group>
   );
 }
 
-// A single bee: a striped body with two flapping wings, flying in a loose circle
-// around a center point (the flower) so it reads as "visiting" it.
 function Bee({ center, radius = 0.22, speed = 1.3, phase = 0, bob = 0.05 }) {
   const ref = useRef();
   const wingL = useRef();
   const wingR = useRef();
-
   useFrame(({ clock }) => {
     const t = clock.elapsedTime * speed + phase;
-    const x = center[0] + Math.cos(t) * radius;
-    const z = center[2] + Math.sin(t) * radius * 0.85;
-    const y = center[1] + Math.sin(t * 2.5) * bob;
+    const dir = Math.sign(speed) || 1;
     if (ref.current) {
-      ref.current.position.set(x, y, z);
-      ref.current.rotation.y = -t + Math.PI / 2;
+      ref.current.position.set(
+        center[0] + Math.cos(t) * radius,
+        center[1] + Math.sin(t * 2.5) * bob,
+        center[2] + Math.sin(t) * radius * 0.85
+      );
+      ref.current.rotation.y = Math.atan2(-Math.sin(t) * dir, Math.cos(t) * 0.85 * dir);
     }
-    const flap = Math.sin(t * 45);
-    if (wingL.current) wingL.current.rotation.z = 0.25 + flap * 0.5;
-    if (wingR.current) wingR.current.rotation.z = -0.25 - flap * 0.5;
+    const flap = Math.sin(clock.elapsedTime * 60 + phase);
+    if (wingL.current) wingL.current.rotation.z = 0.2 + flap * 0.6;
+    if (wingR.current) wingR.current.rotation.z = -0.2 - flap * 0.6;
   });
-
   return (
-    <group ref={ref} scale={[0.5, 0.5, 0.5]}>
-      <mesh>
-        <sphereGeometry args={[0.055, 10, 8]} />
-        <meshStandardMaterial color="#f4c430" roughness={0.4} />
+    <group ref={ref} scale={0.62}>
+      <mesh scale={[1, 1, 1.35]}>
+        <sphereGeometry args={[0.055, 14, 12]} />
+        <meshStandardMaterial color="#f7c52b" roughness={0.45} />
       </mesh>
-      <mesh position={[0, 0, 0.018]}>
-        <torusGeometry args={[0.04, 0.012, 6, 12]} />
-        <meshStandardMaterial color="#1c1c1c" />
+      {[0.02, -0.025].map((z, i) => (
+        <mesh key={i} position={[0, 0, z]}>
+          <torusGeometry args={[0.052, 0.011, 6, 16]} />
+          <meshStandardMaterial color="#1b1b1b" />
+        </mesh>
+      ))}
+      <mesh position={[0, 0, 0.078]}>
+        <sphereGeometry args={[0.034, 10, 8]} />
+        <meshStandardMaterial color="#1b1b1b" />
       </mesh>
-      <mesh position={[0, 0, -0.018]}>
-        <torusGeometry args={[0.04, 0.012, 6, 12]} />
-        <meshStandardMaterial color="#1c1c1c" />
+      <mesh position={[0, 0, -0.088]} rotation={[-Math.PI / 2, 0, 0]}>
+        <coneGeometry args={[0.012, 0.03, 6]} />
+        <meshStandardMaterial color="#1b1b1b" />
       </mesh>
-      <mesh position={[0, 0, -0.045]}>
-        <sphereGeometry args={[0.03, 8, 8]} />
-        <meshStandardMaterial color="#1c1c1c" />
-      </mesh>
-      <mesh ref={wingL} position={[0.03, 0.03, 0]}>
-        <planeGeometry args={[0.07, 0.04]} />
-        <meshStandardMaterial color="#eaf7ff" transparent opacity={0.6} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh ref={wingR} position={[-0.03, 0.03, 0]}>
-        <planeGeometry args={[0.07, 0.04]} />
-        <meshStandardMaterial color="#eaf7ff" transparent opacity={0.6} side={THREE.DoubleSide} />
-      </mesh>
+      {[[wingL, 1], [wingR, -1]].map(([r, s], i) => (
+        <group key={i} ref={r} position={[s * 0.022, 0.045, 0.005]}>
+          <mesh position={[s * 0.04, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1, 0.55, 1]}>
+            <circleGeometry args={[0.05, 14]} />
+            <meshStandardMaterial color="#eaf7ff" transparent opacity={0.65} side={THREE.DoubleSide} roughness={0.2} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
 
-// A couple of bees buzzing around the flower while it's the focused step, so the
-// "bees visiting to make seeds" idea is actually shown rather than just narrated.
+function Butterfly({ color = '#ff9f43', phase = 0 }) {
+  const body = useRef();
+  const wl = useRef();
+  const wr = useRef();
+  const wing = useMemo(() => {
+    const s = new THREE.Shape();
+    s.moveTo(0, 0);
+    s.bezierCurveTo(0.02, 0.08, 0.13, 0.13, 0.14, 0.05);
+    s.bezierCurveTo(0.15, 0.0, 0.1, -0.01, 0.08, -0.03);
+    s.bezierCurveTo(0.11, -0.09, 0.04, -0.12, 0, -0.03);
+    return new THREE.ShapeGeometry(s, 12);
+  }, []);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime * 0.45 + phase;
+    if (body.current) {
+      body.current.position.set(Math.cos(t) * 1.6, 1.15 + Math.sin(t * 1.7) * 0.3, Math.sin(t) * 1.1 + 0.3);
+      body.current.rotation.y = Math.atan2(-Math.sin(t) * 1.6, Math.cos(t) * 1.1);
+    }
+    const f = Math.sin(clock.elapsedTime * 13 + phase);
+    if (wl.current) wl.current.rotation.z = 0.15 + f * 0.9;
+    if (wr.current) wr.current.rotation.z = -0.15 - f * 0.9;
+  });
+  return (
+    <group ref={body} scale={0.9}>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <capsuleGeometry args={[0.008, 0.07, 4, 8]} />
+        <meshStandardMaterial color="#2a1c14" />
+      </mesh>
+      {[[wl, 1], [wr, -1]].map(([r, s], i) => (
+        <group key={i} ref={r}>
+          <mesh geometry={wing} rotation={[-Math.PI / 2, 0, 0]} scale={[s * 1, 1, 1]}>
+            <meshStandardMaterial color={color} side={THREE.DoubleSide} roughness={0.5} emissive={color} emissiveIntensity={0.18} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
 function Bees({ visible, center }) {
   if (!visible) return null;
   return (
@@ -328,45 +788,44 @@ function Bees({ visible, center }) {
   );
 }
 
-// Fruit: a slightly lumpy, flattened sphere (more apple-shaped than a perfect ball),
-// with a small top dimple, stalk, and a tiny leaf — sitting where a flower used to be.
+/* ------------------------------------------------------------------ */
+/*  Fruit and seed                                                     */
+/* ------------------------------------------------------------------ */
+
 function Fruit({ visible, focused }) {
-  if (!visible) return null;
-  const fruitGeo = useMemo(() => {
-    const geo = new THREE.SphereGeometry(0.13, 24, 20);
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      // squash slightly top/bottom, bulge the middle a touch for an apple-ish profile
-      const t = (y + 0.13) / 0.26;
-      const bulge = 1 + 0.08 * Math.sin(t * Math.PI);
-      pos.setX(i, pos.getX(i) * bulge);
-      pos.setZ(i, pos.getZ(i) * bulge);
-      pos.setY(i, y * 0.92);
+  const geo = useFruitGeometry();
+  const g = useRef();
+  const grow = useRef(0);
+  useFrame((_, delta) => {
+    grow.current = clamp(grow.current + (visible ? delta / 1.4 : -delta * 3), 0, 1);
+    const e = grow.current * grow.current * (3 - 2 * grow.current);
+    if (g.current) {
+      g.current.scale.setScalar(0.25 + 0.75 * e);
+      g.current.visible = grow.current > 0.001;
     }
-    geo.computeVertexNormals();
-    return geo;
-  }, []);
+  });
   return (
-    <group position={[0.16, 1.32, 0]}>
-      <mesh geometry={fruitGeo}>
-        <meshStandardMaterial color="#ff5a4d" emissive={focused ? '#ff7a6b' : '#000'} emissiveIntensity={focused ? 0.3 : 0} roughness={0.35} />
+    <group ref={g} position={[0.16, 1.32, 0]} visible={false}>
+      <mesh geometry={geo}>
+        <meshStandardMaterial vertexColors roughness={0.3} metalness={0.05} emissive="#ff6b5b" emissiveIntensity={focused ? 0.22 : 0} />
       </mesh>
-      <mesh position={[0, 0.1, 0]} rotation={[0.15, 0, 0.25]}>
-        <cylinderGeometry args={[0.009, 0.013, 0.07, 6]} />
+      {/* a soft highlight so it looks glossy */}
+      <mesh position={[-0.05, 0.05, 0.1]} scale={[1, 0.6, 0.4]}>
+        <sphereGeometry args={[0.03, 10, 8]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.35} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0.115, 0]} rotation={[0.15, 0, 0.25]}>
+        <cylinderGeometry args={[0.009, 0.013, 0.08, 6]} />
         <meshStandardMaterial color="#5c3b23" roughness={0.8} />
       </mesh>
-      <mesh position={[0.025, 0.135, 0.01]} rotation={[1.3, 0.3, 0.4]}>
-        <sphereGeometry args={[0.03, 10, 8]} />
-        <meshStandardMaterial color="#4c9a4a" roughness={0.6} />
+      <mesh geometry={leafGeometry()} position={[0.012, 0.15, 0]} rotation={[0, 0.5, 0.5]} scale={0.2}>
+        <meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.55} />
       </mesh>
     </group>
   );
 }
 
-// Seed: shows the whole fruit, then actually cuts itself open — the two halves
-// slide apart along the cut plane and the seeds fade in between them — rather
-// than jumping straight to a static cross-section.
+// The fruit opens: two halves slide apart and the seeds appear between them.
 const SEED_POSITIONS = [
   [-0.045, 0.02], [0.035, -0.015], [0, 0.055], [-0.015, -0.05], [0.045, 0.035], [-0.02, -0.06],
 ];
@@ -376,61 +835,50 @@ function Seed({ visible, focused }) {
   const groupA = useRef();
   const groupB = useRef();
   const seedsRef = useRef();
-
-  // The two hemispheres are split along the z=0 plane (phi 0→π covers z≥0, phi
-  // π→2π covers z≤0), so each half's open face already sits flat on that plane —
-  // sliding them apart along z pulls them open like a cut fruit.
-  const halfGeoA = useMemo(() => new THREE.SphereGeometry(0.13, 24, 20, 0, Math.PI), []);
-  const halfGeoB = useMemo(() => new THREE.SphereGeometry(0.13, 24, 20, Math.PI, Math.PI), []);
-  const fleshGeoA = useMemo(() => new THREE.SphereGeometry(0.117, 20, 16, 0, Math.PI), []);
-  const fleshGeoB = useMemo(() => new THREE.SphereGeometry(0.117, 20, 16, Math.PI, Math.PI), []);
+  const halfGeoA = useMemo(() => new THREE.SphereGeometry(0.13, 28, 20, 0, Math.PI), []);
+  const halfGeoB = useMemo(() => new THREE.SphereGeometry(0.13, 28, 20, Math.PI, Math.PI), []);
+  const fleshGeoA = useMemo(() => new THREE.SphereGeometry(0.117, 24, 16, 0, Math.PI), []);
+  const fleshGeoB = useMemo(() => new THREE.SphereGeometry(0.117, 24, 16, Math.PI, Math.PI), []);
+  const coreGeo = useMemo(() => new THREE.CapsuleGeometry(0.04, 0.09, 4, 12), []);
 
   useFrame((_, delta) => {
-    openRef.current = THREE.MathUtils.clamp(
-      openRef.current + (visible ? delta / 1.3 : -delta / 0.6),
-      0,
-      1
-    );
+    openRef.current = clamp(openRef.current + (visible ? delta / 1.3 : -delta / 0.6), 0, 1);
     const t = openRef.current;
     const eased = t * t * (3 - 2 * t);
-    if (groupA.current) groupA.current.position.z = eased * 0.1;
-    if (groupB.current) groupB.current.position.z = -eased * 0.1;
-    if (seedsRef.current) {
-      const seedT = THREE.MathUtils.clamp((t - 0.35) / 0.65, 0, 1);
-      seedsRef.current.scale.setScalar(seedT);
-    }
+    if (groupA.current) groupA.current.rotation.y = eased * 2.6;
+    if (seedsRef.current) seedsRef.current.scale.setScalar(clamp((t - 0.35) / 0.65, 0, 1));
   });
 
   if (!visible && openRef.current <= 0.001) return null;
 
   return (
     <group position={[0.16, 1.32, 0]}>
-      <group ref={groupA}>
-        <mesh geometry={halfGeoA}>
-          <meshStandardMaterial color="#d6453c" roughness={0.5} side={THREE.DoubleSide} />
-        </mesh>
-        <mesh geometry={fleshGeoA} position={[0, 0, -0.003]}>
-          <meshStandardMaterial color="#ffd9a0" roughness={0.6} side={THREE.DoubleSide} />
-        </mesh>
+      <group ref={groupA} position={[0.13, 0, 0]}>
+        <group position={[-0.13, 0, 0]}>
+          <mesh geometry={halfGeoA}>
+            <meshStandardMaterial color="#d6453c" roughness={0.4} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh geometry={fleshGeoA} position={[0, 0, -0.003]}>
+            <meshStandardMaterial color="#ffe3ad" roughness={0.6} side={THREE.DoubleSide} />
+          </mesh>
+        </group>
       </group>
       <group ref={groupB}>
         <mesh geometry={halfGeoB}>
-          <meshStandardMaterial color="#d6453c" roughness={0.5} side={THREE.DoubleSide} />
+          <meshStandardMaterial color="#d6453c" roughness={0.4} side={THREE.DoubleSide} />
         </mesh>
         <mesh geometry={fleshGeoB} position={[0, 0, 0.003]}>
-          <meshStandardMaterial color="#ffd9a0" roughness={0.6} side={THREE.DoubleSide} />
+          <meshStandardMaterial color="#ffe3ad" roughness={0.6} side={THREE.DoubleSide} />
         </mesh>
       </group>
-      <group ref={seedsRef} scale={[0, 0, 0]}>
+      <group ref={seedsRef} position={[0, 0, 0.02]} scale={[0, 0, 0]}>
+        <mesh geometry={coreGeo}>
+          <meshStandardMaterial color="#f3d489" roughness={0.7} />
+        </mesh>
         {SEED_POSITIONS.map(([x, y], i) => (
-          <mesh key={i} position={[x, y, 0]} rotation={[0, 0, i * 0.7]}>
-            <sphereGeometry args={[0.017, 10, 10]} />
-            <meshStandardMaterial
-              color="#6b4a2a"
-              roughness={0.5}
-              emissive={focused ? '#b98a4f' : '#000'}
-              emissiveIntensity={focused ? 0.4 : 0}
-            />
+          <mesh key={i} position={[x, y, 0]} rotation={[0, 0, i * 0.7]} scale={[0.8, 1.25, 0.8]}>
+            <sphereGeometry args={[0.021, 12, 10]} />
+            <meshStandardMaterial color="#5a3a1c" roughness={0.4} emissive="#b98a4f" emissiveIntensity={focused ? 0.45 : 0.05} />
           </mesh>
         ))}
       </group>
@@ -438,51 +886,89 @@ function Seed({ visible, focused }) {
   );
 }
 
-function CameraRig({ controlsRef, target }) {
-  useFrame(({ camera }, delta) => {
-    const ease = Math.min(1, delta * 2.2);
-    camera.position.lerp(target.position, ease);
-    if (controlsRef.current) {
-      controlsRef.current.target.lerp(target.lookAt, ease);
-      controlsRef.current.update();
+/* ------------------------------------------------------------------ */
+/*  Camera                                                             */
+/* ------------------------------------------------------------------ */
+
+// glides to each step's view, then hands control back to the learner
+const _want = new THREE.Vector3();
+function CameraRig({ controlsRef, target, rotate }) {
+  const until = useRef(0);
+  const last = useRef(null);
+  const size = useThree((st) => st.size);
+  // on a tall, narrow screen (phone) stand a little further back so nothing is cropped
+  const back = clamp(0.75 / (size.width / size.height), 1, 1.5);
+  useFrame(({ camera, clock }, delta) => {
+    const c = controlsRef.current;
+    if (!c) return;
+    if (last.current !== target) {
+      last.current = target;
+      until.current = clock.elapsedTime + 2.4;
     }
+    if (clock.elapsedTime < until.current) {
+      const ease = Math.min(1, delta * 2.4);
+      _want.copy(target.lookAt).add(_tmp.copy(target.position).sub(target.lookAt).multiplyScalar(back));
+      camera.position.lerp(_want, ease);
+      c.target.lerp(target.lookAt, ease);
+      c.autoRotate = false;
+    } else {
+      c.autoRotate = !!rotate;
+    }
+    c.update();
   });
   return null;
 }
 
 const VIEWS = {
-  default: { position: new THREE.Vector3(0, 1.1, 3.2), lookAt: new THREE.Vector3(0, 0.85, 0) },
-  roots: { position: new THREE.Vector3(0.6, -0.1, 1.4), lookAt: new THREE.Vector3(0, -0.35, 0) },
-  stem: { position: new THREE.Vector3(0.6, 0.85, 1.3), lookAt: new THREE.Vector3(0, 0.85, 0) },
-  leaves: { position: new THREE.Vector3(0.5, 1.05, 1.1), lookAt: new THREE.Vector3(0, 1.05, 0) },
-  flower: { position: new THREE.Vector3(0.3, 1.82, 1.0), lookAt: new THREE.Vector3(0, 1.78, 0) },
+  default: { position: new THREE.Vector3(0.4, 1.0, 3.9), lookAt: new THREE.Vector3(0, 0.78, 0) },
+  roots: { position: new THREE.Vector3(0.45, -0.1, 1.9), lookAt: new THREE.Vector3(0, -0.28, 0) },
+  stem: { position: new THREE.Vector3(0.7, 0.85, 1.4), lookAt: new THREE.Vector3(0, 0.85, 0) },
+  leaves: { position: new THREE.Vector3(0.9, 1.05, 1.5), lookAt: new THREE.Vector3(0, 0.95, 0) },
+  flower: { position: new THREE.Vector3(0.3, 1.86, 1.0), lookAt: new THREE.Vector3(0, 1.78, 0) },
   fruit: { position: new THREE.Vector3(0.5, 1.37, 0.95), lookAt: new THREE.Vector3(0.16, 1.32, 0) },
+  seed: { position: new THREE.Vector3(0.7, 1.4, 1.2), lookAt: new THREE.Vector3(0.28, 1.32, 0) },
 };
 
-function PlantScene({ highlight, pointer, label }) {
+/* ------------------------------------------------------------------ */
+/*  Scene                                                              */
+/* ------------------------------------------------------------------ */
+
+const SHAFTS = [1, 2, 4, 6].map((i) => ({ from: [5, 5.5, -9], to: leafMid(LEAVES[i]) }));
+
+function PlantScene({ highlight, pointer, label, rotate }) {
   const controlsRef = useRef();
-  const seeThroughSoil = highlight === 'roots';
 
   const view =
     highlight === 'roots' ? VIEWS.roots
     : highlight === 'stem' ? VIEWS.stem
     : highlight === 'leaves' ? VIEWS.leaves
     : highlight === 'flower' ? VIEWS.flower
-    : highlight === 'fruit' || highlight === 'seed' ? VIEWS.fruit
+    : highlight === 'fruit' ? VIEWS.fruit
+    : highlight === 'seed' ? VIEWS.seed
     : VIEWS.default;
 
-  return (
-    <Canvas camera={{ position: [0, 1.1, 3.2], fov: 42 }}>
-      <ambientLight intensity={0.85} />
-      <pointLight position={[3, 4, 4]} intensity={1.1} />
-      <pointLight position={[-3, -2, 3]} intensity={0.4} />
+  const underground = highlight === 'roots';
 
-      <Soil seeThrough={seeThroughSoil} />
-      <Roots visible={highlight === 'roots'} focused={highlight === 'roots'} />
+  return (
+    <Canvas dpr={[1, 2]} camera={{ position: [0.4, 1.0, 3.9], fov: 42 }}>
+      <fog attach="fog" args={['#dff0ff', 9, 32]} />
+      <ambientLight intensity={0.35} />
+      <hemisphereLight args={['#ffffff', '#9ad08a', 0.9]} />
+      <directionalLight position={[4, 6, 3]} intensity={2.2} color="#fff4de" />
+      <directionalLight position={[-4, 2, -2]} intensity={0.5} color="#cfe6ff" />
+
+      <Backdrop />
+      <Ground seeThrough={underground} />
+      <Roots visible={underground} focused={underground} />
       <Stem focused={highlight === 'stem'} />
-      <Leaves visible={highlight !== 'roots'} focused={highlight === 'leaves'} />
-      <Flower visible={highlight !== 'roots' && highlight !== 'fruit' && highlight !== 'seed'} focused={highlight === 'flower'} />
-      <Bees visible={highlight === 'flower'} center={[0, 1.8, 0]} />
+      <Leaves visible={!underground} focused={highlight === 'leaves'} />
+      {SHAFTS.map((s, i) => (
+        <Shaft key={i} from={s.from} to={s.to} active={highlight === 'leaves'} />
+      ))}
+      <Flower visible={!underground && highlight !== 'fruit' && highlight !== 'seed'} focused={highlight === 'flower'} />
+      <Bees visible={highlight === 'flower'} center={[0, 1.82, 0]} />
+      {!underground && <Butterfly color="#ff9f43" phase={0} />}
+      {!underground && highlight !== 'flower' && <Butterfly color="#b48cff" phase={3.2} />}
       <Fruit visible={highlight === 'fruit'} focused={highlight === 'fruit'} />
       <Seed visible={highlight === 'seed'} focused={highlight === 'seed'} />
 
@@ -493,8 +979,17 @@ function PlantScene({ highlight, pointer, label }) {
       <Tooltip position={[0.35, 1.32, 0]} active={pointer === 'fruit'}>{label}</Tooltip>
       <Tooltip position={[0.35, 1.3, 0]} active={pointer === 'seed'}>{label}</Tooltip>
 
-      <CameraRig controlsRef={controlsRef} target={view} />
-      <OrbitControls ref={controlsRef} enablePan={false} enableRotate enableZoom minDistance={0.8} maxDistance={6} />
+      <CameraRig controlsRef={controlsRef} target={view} rotate={rotate} />
+      <OrbitControls
+        ref={controlsRef}
+        enablePan={false}
+        enableRotate
+        enableZoom
+        enableDamping
+        autoRotateSpeed={0.6}
+        minDistance={0.8}
+        maxDistance={7}
+      />
     </Canvas>
   );
 }
