@@ -815,7 +815,62 @@ export const topics = [
   empty('life-processes-std9', 'Life Processes in Living Organisms', 'Std 9'),
 
   // Std 10
-  empty('periodic-classification', 'Periodic Classification of Elements', 'Std 10', true),
+  // Std 10 — replaces the old line:  empty('periodic-classification', 'Periodic Classification of Elements', 'Std 10', true),
+  {
+    id: 'periodic-classification',
+    title: 'Periodic Classification of Elements',
+    grade: 'Std 10',
+    track: T,
+    flagship: true,
+    summary: 'See how scientists sorted 118 elements into one table: from Dobereiner and Newlands to Mendeleev and the modern periodic table, plus the trends in size, metallic character and valency.',
+    steps: [
+      {
+        highlight: 'intro',
+        label: '118 elements, one table',
+        say: "Imagine walking into a library where every book has been thrown on the floor. Finding anything would be almost impossible. Chemists faced exactly this problem. Today we know 118 elements, and around ninety of them occur in nature while the rest are made artificially in laboratories. In the early eighteen hundreds only a few dozen were known, and each one had to be studied separately, with its own properties and its own compounds. Scientists realised that if elements with similar properties could be grouped together, studying chemistry would become far easier, because knowing one element would help you predict many others. That is called classification. Watch the tiles fly in: every element lands in a fixed position, and the colours show families with similar behaviour. Over the next steps, you will follow the real story of how this table was built, through the ideas of Dobereiner, Newlands, Mendeleev and Moseley, and then learn how to read the table and use it to predict trends.",
+      },
+      {
+        highlight: 'triads',
+        label: "Dobereiner's triads",
+        say: "The first serious attempt was made in eighteen seventeen by a German chemist, Johann Dobereiner. He noticed that some elements with similar properties come in groups of three, which he called triads. When the three elements of a triad are written in increasing order of atomic mass, the atomic mass of the middle element is roughly the average of the other two. Look at the first triad: lithium, sodium and potassium. Add the masses of lithium, six point nine, and potassium, thirty nine point one, and divide by two: you get twenty three, which is almost exactly the mass of sodium. The second triad is calcium, strontium and barium, where the average of forty point one and one hundred thirty seven point three is eighty eight point seven, close to strontium at eighty seven point six. The third is chlorine, bromine and iodine, with an average of eighty one point two, close to bromine at seventy nine point nine. The columns show the masses as heights, and the glowing line shows that the middle column always sits on the average. The limitation was that Dobereiner could find only three such triads, so most known elements could not be classified this way, and the method was soon set aside.",
+      },
+      {
+        highlight: 'octaves',
+        label: "Newlands' law of octaves",
+        say: "In eighteen sixty six an English chemist, John Newlands, tried a different idea. He arranged the known elements in order of increasing atomic mass and noticed that the eighth element, counting from any starting element, showed properties similar to the first. He compared this to the musical scale, where the eighth note is a repeat of the first, and named it the law of octaves. In the Indian scale the notes are Sa, Re, Ga, Ma, Pa, Dha, Ni. Look at the Re column: lithium, sodium and potassium, which are all soft and highly reactive metals. The Ga column holds beryllium, magnesium and calcium, which also behave alike. So the idea worked well for the lighter elements. But watch what happens further along: chromium sits under boron and aluminium, titanium under carbon and silicon, and iron under oxygen and sulfur, yet these elements are completely unlike their neighbours. Newlands' law worked only up to calcium. He also assumed that only fifty six elements existed in nature, but new elements were discovered soon after, and to fit them in he sometimes had to place two elements in one slot. Because of these drawbacks his law was not accepted at first.",
+      },
+      {
+        highlight: 'mendeleev',
+        label: "Mendeleev's periodic table",
+        say: "The big breakthrough came in eighteen sixty nine, when the Russian chemist Dmitri Mendeleev arranged all the elements known at that time in increasing order of atomic mass. He placed elements with similar properties in the same vertical column, called a group, and the horizontal rows were called periods. This led to Mendeleev's periodic law: the properties of elements are a periodic function of their atomic masses. His table had eight groups, numbered one to eight in Roman numerals. The real genius of Mendeleev was that he was bold enough to leave gaps. Where no known element fitted the pattern, he left an empty space and said an undiscovered element would be found there. He even predicted its properties, naming the missing elements eka-boron, eka-aluminium and eka-silicon. Within a few years they were found: scandium, gallium and germanium, with masses very close to his predictions, for example, a predicted mass of sixty eight for eka-aluminium against a real value of sixty nine point seven for gallium. This proved his table was powerful. It did have limitations. The position of hydrogen was uncertain, because it behaves like both group one and group seventeen elements. Isotopes of an element have different atomic masses, so they had no place of their own. And a few pairs, such as cobalt and nickel, were not in strict order of mass.",
+      },
+      {
+        highlight: 'modern',
+        label: 'Modern periodic law',
+        say: "The problem with using atomic mass was solved in nineteen thirteen by the English physicist Henry Moseley. He showed that the real, fundamental property of an element is its atomic number, which is the number of protons in its nucleus, and not its mass. When elements are arranged by atomic number, the anomalies in Mendeleev's table disappear. This gives the modern periodic law: the properties of elements are a periodic function of their atomic numbers. In the modern periodic table, the elements are arranged in increasing order of atomic number in eighteen vertical columns called groups, numbered one to eighteen, and seven horizontal rows called periods, numbered one to seven. Watch the light sweep through the elements one by one from hydrogen, atomic number one, to oganesson, one hundred eighteen: each step adds exactly one proton. The two long rows at the bottom, the lanthanoids and the actinoids, belong inside periods six and seven, but they are placed separately below so that the table stays compact and easy to read. The colours show the main families: alkali metals, alkaline earth metals, transition metals, halogens, noble gases and so on.",
+      },
+      {
+        highlight: 'groups-periods',
+        label: 'Groups and periods',
+        say: "Now let us learn to read the table. First, the groups, the vertical columns. All the elements in a group have the same number of valence electrons, which are the electrons in the outermost shell. Because chemical properties depend mainly on valence electrons, elements in one group behave similarly. Group one, the alkali metals, has one valence electron. Group two, the alkaline earth metals, has two. For groups thirteen to eighteen, the number of valence electrons is the group number minus ten, so group seventeen, the halogens, has seven, and group eighteen, the noble gases, has eight, except helium, which has two. Next, the periods, the horizontal rows. The period number tells you how many electron shells an atom has. Sodium is in period three, so it has three shells. Moving from left to right across a period, the number of valence electrons increases from one to eight. The number of elements in the seven periods is two, eight, eight, eighteen, eighteen, thirty two, and thirty two. Watch the highlight move through the groups first and then through each period, and read the caption to see the family name and the valence electrons or shells.",
+      },
+      {
+        highlight: 'atomic-size',
+        label: 'Trend: atomic size',
+        say: "The periodic table also lets us predict how properties change, and the first trend is atomic size, also called atomic radius. It is the distance from the centre of the nucleus to the outermost electron, and it is measured in picometres, where one picometre is ten to the power of minus twelve metres. Across a period, from left to right, the atomic size decreases. In period three, sodium has a radius of about one hundred eighty six picometres, but chlorine has only about ninety nine. The reason is that all these atoms have the same three shells, but the nuclear charge keeps increasing, from plus eleven to plus seventeen, so the nucleus pulls the electrons in more strongly. Down a group, the atomic size increases. Look at group one: lithium is about one hundred fifty two picometres, and caesium is about two hundred sixty five. Each step down adds a new electron shell, and this extra shell outweighs the increased nuclear charge, so the atom becomes larger. The rings inside each atom show its shells. These radius values are approximate and depend slightly on the measuring method.",
+      },
+      {
+        highlight: 'metallic',
+        label: 'Metals, non-metals, metalloids',
+        say: "Elements are broadly divided into metals, non-metals and metalloids, and the periodic table shows this clearly. The metals, shown in gold, lie on the left and in the middle. They are shiny, good conductors of heat and electricity, malleable and ductile, and they tend to lose electrons to form positive ions. The non-metals, shown in blue, lie in the upper right corner. They are usually dull and brittle in solid form, poor conductors, and they tend to gain electrons. Hydrogen is a non-metal even though it sits at the top left. Between them runs a zig-zag line, a kind of staircase, and the elements along it, boron, silicon, germanium, arsenic, antimony and tellurium, are the metalloids, shown in green, which have properties of both. Silicon, for example, is a semiconductor, the material of computer chips. Metallic character is the tendency of an atom to lose electrons. It decreases from left to right across a period, because the atoms hold their electrons more tightly, and it increases going down a group, because the outer electrons are farther from the nucleus. So the most metallic elements are at the bottom left, like caesium and francium, and the most non-metallic is fluorine, at the top right.",
+      },
+      {
+        highlight: 'valency',
+        label: 'Valency and electron shells',
+        say: "Finally, let us connect the table to chemical bonding through valency. Valency is the number of electrons an atom loses, gains or shares to complete its outermost shell and reach a stable configuration like that of a noble gas, which means eight electrons, or two in the case of the first shell. Watch sodium on the left. Its electron configuration is two, eight, one, so it has one valence electron, and the easiest way to become stable is to lose it. Chlorine, on the right, is two, eight, seven, with seven valence electrons, so it needs just one more. The glowing electron jumps from sodium to chlorine. Sodium becomes a positive ion, Na plus, with the stable configuration two, eight, like neon, and chlorine becomes a negative ion, Cl minus, with two, eight, eight, like argon. The opposite charges attract and form an ionic bond, giving sodium chloride, common salt. The chart above shows how valency follows the groups: groups one, two, thirteen, fourteen, fifteen, sixteen, seventeen and eighteen have valencies of one, two, three, four, three, two, one and zero. Elements in the same group have the same valency, and noble gases have zero valency because their outer shells are already complete. This is why the periodic table is so powerful: from an element's position, you can predict its valency, its size, its metallic character and the compounds it will form.",
+      },
+    ],
+  },
   empty('heredity-evolution', 'Heredity and Evolution', 'Std 10', true),
   empty('space-missions', 'Space Missions', 'Std 10', true),
   empty('gravitation', 'Gravitation', 'Std 10'),

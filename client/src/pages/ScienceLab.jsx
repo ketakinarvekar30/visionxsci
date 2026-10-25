@@ -17,6 +17,7 @@ import SortingScene from '../modules/dsa-lab/SortingScene';
 import BinaryTreeScene from '../modules/dsa-lab/BinaryTreeScene';
 import ArraysScene from '../modules/dsa-lab/ArraysScene'
 import StackScene from '../modules/dsa-lab/StackScene'
+import PeriodicClassificationScene from '../modules/science-lab/PeriodicClassificationScene';
 import { getTopic, dsTopicIds, algoTopicIds } from '../data/topics';
 import { saveLesson } from '../api/progressApi';
 import { useSettings } from '../lib/settingsStore';
@@ -41,6 +42,7 @@ const sceneComponents = {
   'dsa-binary-trees': BinaryTreeScene,
   'dsa-arrays': ArraysScene,
   'dsa-stack': StackScene,
+  'periodic-classification': PeriodicClassificationScene,
 };
 const supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
