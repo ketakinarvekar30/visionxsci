@@ -19,6 +19,7 @@ import ArraysScene from '../modules/dsa-lab/ArraysScene'
 import StackScene from '../modules/dsa-lab/StackScene'
 import PeriodicClassificationScene from '../modules/science-lab/PeriodicClassificationScene';
 import PhysicsOpticsScene from '../modules/science-lab/PhysicsOpticsScene';
+import RotationalDynamicsScene from '../modules/science-lab/RotationalDynamicsScene';
 import { getTopic, dsTopicIds, algoTopicIds } from '../data/topics';
 import { saveLesson } from '../api/progressApi';
 import { useSettings } from '../lib/settingsStore';
@@ -45,6 +46,7 @@ const sceneComponents = {
   'dsa-stack': StackScene,
   'periodic-classification': PeriodicClassificationScene,
   'phy11-optics': PhysicsOpticsScene,
+  'phy12-rotational-dynamics': RotationalDynamicsScene,
 };
 const supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 

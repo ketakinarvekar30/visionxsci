@@ -954,7 +954,58 @@ export const topics = [
   { id: 'phy11-electrostatics', title: 'Electrostatics', grade: 'Std 11', track: 'Std 11–12 Physics', flagship: false, summary: '', steps: [] },
   { id: 'phy11-magnetism', title: 'Magnetism', grade: 'Std 11', track: 'Std 11–12 Physics', flagship: false, summary: '', steps: [] },
 
-  { id: 'phy12-rotational-dynamics', title: 'Rotational Dynamics', grade: 'Std 12', track: 'Std 11–12 Physics', flagship: true, summary: '', steps: [] },
+ // Std 12 Physics — replaces the old line:
+  // { id: 'phy12-rotational-dynamics', title: 'Rotational Dynamics', grade: 'Std 12', track: 'Std 11–12 Physics', flagship: true, summary: '', steps: [] },
+  {
+    id: 'phy12-rotational-dynamics',
+    title: 'Rotational Dynamics',
+    grade: 'Std 12',
+    track: 'Std 11–12 Physics',
+    flagship: true,
+    summary: 'See circular motion, banking of roads, the vertical circle, torque, moment of inertia, angular momentum, the axis theorems and rolling on an incline, with live numbers from the real formulae.',
+    steps: [
+      {
+        highlight: 'circular',
+        label: 'Uniform circular motion',
+        say: "Look at the orange ball whirling on a string around a pole. It moves in a circle at a constant speed, which is called uniform circular motion. Even though the speed is constant, the velocity is not, because the direction keeps changing. The green arrow is the velocity, and it always points along the tangent to the circle. The red arrow shows the force that pulls the ball inward, towards the centre, and it is called the centripetal force. Without it the ball would fly off in a straight line along the tangent. The angular speed omega is the angle turned per second, in radians per second. It is linked to the time period by omega equals two pi by T, and to the linear speed by v equals r omega. The centripetal acceleration is v squared by r, which is the same as omega squared times r. The force is therefore F equals m v squared by r, or m omega squared r. Watch the screen: when omega increases, the speed, the acceleration and the force all increase together. Centripetal force is not a new kind of force. It is simply the name for whatever force, here the tension in the string, points to the centre.",
+      },
+      {
+        highlight: 'banking',
+        label: 'Banking of roads',
+        say: "When a car takes a turn on a flat road, the only force pointing to the centre is friction between the tyres and the road. If the road is wet, friction is small, and the car can skid. To avoid this, engineers raise the outer edge of the road, which is called banking. Look at the car on the tilted road. Two forces act on it: its weight mg downward, and the normal reaction N, which is perpendicular to the road surface and so leans towards the centre of the curve. The vertical part of N balances the weight, so N cosine theta equals mg. The horizontal part of N points to the centre and supplies the centripetal force, so N sine theta equals m v squared by r. Divide the two equations and you get tan theta equals v squared by r g. This means that for a given banking angle theta and radius r, there is one perfect speed v, equal to the square root of r g tan theta, at which the car needs no friction at all. Watch the angle change on the screen and see how the safe speed rises as the road is banked more steeply. For a real road with friction, the maximum safe speed is slightly higher.",
+      },
+      {
+        highlight: 'vertical-circle',
+        label: 'Motion in a vertical circle',
+        say: "Now whirl the ball in a vertical circle, as in a stunt rider on a loop or a bucket of water swung overhead. Here the speed is not constant, because gravity helps the ball at the bottom and opposes it at the top. The ball is fastest at the lowest point and slowest at the highest point. The tension in the string is largest at the bottom, where it must support the weight and also give the centripetal force, so T at the bottom equals m v squared by r plus mg. At the top, the weight itself pulls toward the centre, so T at the top equals m v squared by r minus mg. The string can only pull, never push, so the tension cannot be negative. That sets a minimum speed at the top, which is the square root of r g. If the ball is slower than that, the string goes slack and the ball falls out of the circle. Using conservation of energy, the speed at the bottom must then be at least the square root of five r g. In the picture, r is one metre, so the top speed must be at least three point one metres per second and the bottom speed at least seven point zero. The tension at the bottom is always greater than the tension at the top by exactly six times the weight. The motion is slowed down so that you can watch the numbers change.",
+      },
+      {
+        highlight: 'torque',
+        label: 'Torque',
+        say: "A force can push an object along, but to make an object turn we need a torque. Think about opening a door or tightening a bolt with a spanner. The turning effect depends on the size of the force, on how far from the axis you apply it, and on the direction. Torque is defined as the cross product of the position vector r and the force F, and its magnitude is tau equals r F sine theta, where theta is the angle between r and F. The unit is the newton metre. The quantity r sine theta is the perpendicular distance from the axis to the line of action of the force, called the lever arm, and it is shown by the purple line. So torque equals force times lever arm. Watch the spanner swing: when the spanner is horizontal and the force pushes down at ninety degrees, the lever arm is as long as the spanner and the torque is largest. When the spanner points straight up, the force acts along the spanner, the lever arm becomes zero, and so does the torque. That is why you push a door at its handle, far from the hinge, and at right angles to the door. In rotation, torque plays the role that force plays in straight-line motion.",
+      },
+      {
+        highlight: 'moment-inertia',
+        label: 'Moment of inertia',
+        say: "In straight-line motion, mass measures the resistance to a change in velocity. In rotation, the resistance to a change in angular velocity is called the moment of inertia, written I. For a set of point masses it is I equals the sum of m r squared, so it depends not only on how much mass there is, but also on how far from the axis it is placed. The unit is kilogram metre squared. Look at the two rotors. Each has two masses of one kilogram. On the left, they sit close to the axis. On the right, they are far from it. The same torque acts on both for the same time. Newton's second law for rotation says torque equals I times alpha, where alpha is the angular acceleration. So alpha equals torque divided by I. The right rotor has about fifteen times the moment of inertia, since r is squared, and so it speeds up about fifteen times more slowly. Read the live values of alpha and omega on the screen. The radius of gyration k is the distance at which the whole mass could be placed to give the same I, so I equals M k squared. This is why a flywheel has most of its mass in the rim: a large I keeps the rotation steady. The rotational kinetic energy is half I omega squared.",
+      },
+      {
+        highlight: 'angular-momentum',
+        label: 'Angular momentum and its conservation',
+        say: "Angular momentum is the rotational counterpart of linear momentum. For a rigid body spinning about a fixed axis, it is L equals I omega, and its unit is kilogram metre squared per second. For a single particle it is the cross product of r and p, which is r times p times sine of the angle between them. The rate of change of angular momentum equals the net torque on the body. So if no external torque acts, the angular momentum stays constant. This is the law of conservation of angular momentum. Look at the skater on the turntable. When the arms are stretched out, the moment of inertia is large, and the skater turns slowly. When the arms are pulled in, the mass comes closer to the axis, I becomes smaller, and because I times omega must stay the same, omega rises sharply. The screen shows that the product L never changes, though I and omega do. Watch the spin become faster and slower as the arms move. The same idea explains why a diver tucks into a ball to somersault, why a spinning dancer speeds up on drawing in her arms, and why a planet moves faster when it is near the sun in its orbit.",
+      },
+      {
+        highlight: 'axis-theorems',
+        label: 'Theorems of parallel and perpendicular axes',
+        say: "Working out a moment of inertia from scratch can be hard, but two theorems make it easier. The parallel axis theorem says that the moment of inertia about any axis equals the moment of inertia about a parallel axis through the centre of mass, plus M times d squared, where M is the mass and d is the distance between the two axes. I equals I cm plus M d squared. See the two rods. Each has mass three kilograms and length two metres. Spun about the centre, I equals M L squared by twelve, which is one kilogram metre squared. Spun about an end, the axis is one metre from the centre, so I equals one plus three times one squared, which is four, and this agrees with M L squared by three. Because the I is four times larger, the second rod stores four times the energy at the same angular speed. The perpendicular axis theorem applies only to a flat plate. It says that the moment of inertia about an axis perpendicular to the plate, Iz, equals the sum of the moments about two perpendicular axes in the plane, Ix plus Iy, all three meeting at one point. For a uniform disc, Iz is M R squared by two, so Ix and Iy are each M R squared by four.",
+      },
+      {
+        highlight: 'rolling',
+        label: 'Rolling motion on an incline',
+        say: "A rolling body moves forward and spins at the same time. Its total kinetic energy is the sum of translational and rotational parts: half M v squared plus half I omega squared. With the rolling condition v equals R omega, and I equal to M k squared, the total becomes half M v squared times one plus k squared by R squared. Now let five bodies race down the same incline: a sliding block with no friction, a solid sphere, a solid cylinder, a hollow sphere and a ring. All start from the same height, so they have the same energy to share. A body that spins more has to put more of its energy into rotation, so it moves forward more slowly. The acceleration is a equals g sine theta divided by one plus k squared by R squared. For a block there is no rotation, so a is g sine theta. For a solid sphere k squared by R squared is two by five, for a solid cylinder one by two, for a hollow sphere two by three, and for a ring one. The values are written beside each lane. The finish order is therefore: block, solid sphere, solid cylinder, hollow sphere, ring. Notice that the result does not depend on the mass or the radius of the bodies, only on the shape.",
+      },
+    ],
+  },
   { id: 'phy12-magnetic-fields-current', title: 'Magnetic Fields due to Electric Current', grade: 'Std 12', track: 'Std 11–12 Physics', flagship: true, summary: '', steps: [] },
   { id: 'phy12-structure-atoms-nuclei', title: 'Structure of Atoms and Nuclei', grade: 'Std 12', track: 'Std 11–12 Physics', flagship: true, summary: '', steps: [] },
   { id: 'phy12-mech-properties-fluids', title: 'Mechanical Properties of Fluids', grade: 'Std 12', track: 'Std 11–12 Physics', flagship: false, summary: '', steps: [] },
