@@ -20,6 +20,7 @@ import StackScene from '../modules/dsa-lab/StackScene'
 import PeriodicClassificationScene from '../modules/science-lab/PeriodicClassificationScene';
 import PhysicsOpticsScene from '../modules/science-lab/PhysicsOpticsScene';
 import RotationalDynamicsScene from '../modules/science-lab/RotationalDynamicsScene';
+import ChemicalBondingScene from '../modules/science-lab/ChemicalBondingScene';
 import { getTopic, dsTopicIds, algoTopicIds } from '../data/topics';
 import { saveLesson } from '../api/progressApi';
 import { useSettings } from '../lib/settingsStore';
@@ -47,6 +48,7 @@ const sceneComponents = {
   'periodic-classification': PeriodicClassificationScene,
   'phy11-optics': PhysicsOpticsScene,
   'phy12-rotational-dynamics': RotationalDynamicsScene,
+  'chem11-chemical-bonding': ChemicalBondingScene,
 };
 const supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
